@@ -1,12 +1,13 @@
 name: pyst-ecu Firmware
 
 # Builds only the pyst-ecu board. The upstream 'Firmware at GHA' workflow is disabled in forks
-# (it has a nightly schedule and release publishing), this one is triggered by pushes to this branch only.
+# (it has a nightly schedule and release publishing), this one is triggered by pushes to the pyst-ecu branches only.
 
 on:
   push:
     branches:
       - pyst-ecu
+      - pyst-ecu-rev2
   workflow_dispatch:
 
 jobs:
