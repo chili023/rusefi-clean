@@ -86,6 +86,76 @@ int getBoardMetaDcOutputsCount() {
 	return 0;
 }
 
+#if EFI_PROD_CODE
+static void drivePad(Gpio pin, int level) {
+	ioportid_t port = getHwPort("pyst", pin);
+	int index = getHwPin("pyst", pin);
+	// level first: the pad must not glitch when it becomes an output
+	palWritePad(port, index, level);
+	palSetPadMode(port, index, PAL_MODE_OUTPUT_PUSHPULL);
+}
+
+/**
+ * All loads off. The external pull-downs do the job while the MCU is in reset, but the level shifter of the coil outputs has bus-hold
+ * inputs which can keep a coil on against the 10k pull-down if the MCU resets during dwell. So do not wait for the engine controller.
+ */
+static void driveAllOutputsLow() {
+	for (Gpio pin : OUTPUTS) {
+		drivePad(pin, 0);
+	}
+}
+#endif // EFI_PROD_CODE
+
+#ifdef EFI_BOOTLOADER
+// the bootloader waits 500 ms for a connection before it starts the firmware
+void boardBootloaderInit() {
+	driveAllOutputsLow();
+}
+#elif EFI_PROD_CODE
+static bool isPadFree(Gpio pin) {
+	return getPinFunction(pin) == nullptr;
+}
+
+/**
+ * Pads which exist on the PCB but are not used by the current configuration: outputs are held low, chip selects are held high.
+ * SD_CS has only a 33k pull-up which loses against the ~40k pull-down which is the default for all pads after reset.
+ */
+static void parkUnusedPads() {
+	static constexpr Gpio chipSelects[] = {
+		PYST_PIN_EGT1_CS,
+		PYST_PIN_EGT2_CS,
+		PYST_PIN_EGT3_CS,
+		PYST_PIN_EGT4_CS,
+		PYST_PIN_SD_CS,
+		PYST_PIN_ACC_CS,
+		PYST_PIN_EXT_CS,
+	};
+
+	for (Gpio pin : OUTPUTS) {
+		if (isPadFree(pin)) {
+			drivePad(pin, 0);
+		}
+	}
+
+	for (Gpio pin : chipSelects) {
+		if (isPadFree(pin)) {
+			drivePad(pin, 1);
+		}
+	}
+}
+
+// before the configuration is loaded
+static void pyst_boardInitHardwareEarly() {
+	driveAllOutputsLow();
+	efiSetPadMode("5VP_STATE", PYST_PIN_PG_5VP, PAL_MODE_INPUT);
+}
+
+// invoked on start before the drivers claim their pins and after every configuration change
+void boardOnConfigurationChange(engine_configuration_s* /*previousConfiguration*/) {
+	parkUnusedPads();
+}
+#endif // EFI_BOOTLOADER
+
 static void setInjectorPins() {
 	engineConfiguration->injectionPins[0] = PYST_PIN_INJ1;
 	engineConfiguration->injectionPins[1] = PYST_PIN_INJ2;
@@ -169,6 +239,15 @@ static void setSdAndAccelerometer() {
 static void pyst_boardConfigOverrides() {
 	// switches the 5 V sensor supply, +5VA, 3.3 V for SD card and thermocouples and the ESP32 regulator
 	setHellenEnPin(PYST_PIN_PWR_EN);
+
+#if EFI_PROD_CODE && !defined(EFI_BOOTLOADER)
+	// once, and not before the supply of the SPI devices is on: a high chip select would feed them through their input protection
+	static bool isParked = false;
+	if (!isParked) {
+		isParked = true;
+		parkUnusedPads();
+	}
+#endif
 
 	setHellenAnalogDividers(); // 2.0 analog divider, adcVcc 3.29
 	// +12V goes through 33k/6.8k and then through a buffered analog channel with its own 2.0 divider
@@ -272,4 +351,7 @@ void boardTsAction(uint16_t index) {
 void setup_custom_board_overrides() {
 	custom_board_DefaultConfiguration = pyst_boardDefaultConfiguration;
 	custom_board_ConfigOverrides = pyst_boardConfigOverrides;
+#if EFI_PROD_CODE && !defined(EFI_BOOTLOADER)
+	custom_board_InitHardwareEarly = pyst_boardInitHardwareEarly;
+#endif
 }
