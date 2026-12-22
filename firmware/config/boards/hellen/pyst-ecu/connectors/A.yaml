@@ -1,6 +1,6 @@
 # PyST ECU Rev 1 - connector A.
 # Generated 2026-12-22 by Firmware/tools/pins_export.py of the hardware repo (code_pst-ECU), do not edit by hand.
-# Source: pad nets of neuaufbau_h95_v2_route5.kicad_pcb, sha256 e2f18e88a80d.
+# Source: pad nets of neuaufbau_h95_v2_route7.kicad_pcb, sha256 d6f4dd33f551.
 # Pins 1-8 are 1.5 mm contacts, 9-32 are 0.64 mm contacts. MCU pins are not the Hellen MM100 pins.
 
 pins:
@@ -24,7 +24,7 @@ pins:
 
   - pin: A4
     type: 12v
-    function: "+12 V Batterie (ueber F2)"
+    function: "+12 V geschaltet (Hauptrelais oder Zuendung), kein Dauerplus"
 
   - pin: A5
     id: E2

@@ -4,7 +4,7 @@
  * MCU pins of the PyST ECU, connector pins in the comments.
  *
  * Generated 2026-12-22 by Firmware/tools/pins_export.py of the hardware repo (code_pst-ECU), do not edit by hand.
- * Source: pad nets of neuaufbau_h95_v2_route5.kicad_pcb, sha256 e2f18e88a80d.
+ * Source: pad nets of neuaufbau_h95_v2_route7.kicad_pcb, sha256 d6f4dd33f551.
  */
 
 #pragma once
@@ -17,7 +17,7 @@ constexpr Gpio PYST_PIN_INJ4 = Gpio::E9; // B6
 constexpr Gpio PYST_PIN_INJ5 = Gpio::E8; // B4
 constexpr Gpio PYST_PIN_INJ6 = Gpio::C7; // test point
 
-// coils: 5 V logic level via SN74LXCH8T245, 10k pull-down at the MCU pin
+// coils: 5 V logic level via the level shifter U401 (SN74LXC8T245, no bus-hold), 10k pull-down at the MCU pin
 constexpr Gpio PYST_PIN_IGN1 = Gpio::C8; // A15
 constexpr Gpio PYST_PIN_IGN2 = Gpio::D13; // B13
 constexpr Gpio PYST_PIN_IGN3 = Gpio::C6; // B22
@@ -41,7 +41,7 @@ constexpr Gpio PYST_PIN_HALL2 = Gpio::E15; // B14, cam
 constexpr Gpio PYST_PIN_HALL3 = Gpio::E14; // B10, wheel speed 1
 constexpr Gpio PYST_PIN_WHEEL2 = Gpio::A0; // B9, wheel speed 2, shares EXTI0 with VR1
 constexpr Gpio PYST_PIN_VR1 = Gpio::E0; // test point, discrete VR input, shares EXTI0 with WHEEL2
-constexpr Gpio PYST_PIN_VR2 = Gpio::E1; // B12, MAX9924 VR input, not populated
+constexpr Gpio PYST_PIN_VR2 = Gpio::E1; // B12/B16, MAX9924, inverted output, only in variant Voll
 constexpr Gpio PYST_PIN_BUTTON3 = Gpio::D8; // test point
 constexpr Gpio PYST_PIN_FLEX = Gpio::E11; // test point
 
@@ -71,7 +71,7 @@ constexpr Gpio PYST_PIN_UART2_RX = Gpio::D6; // from the ESP32-C3
 
 // housekeeping
 constexpr Gpio PYST_PIN_PWR_EN = Gpio::E7; // high = 5 V sensor supply, +5VA, 3.3 V switched and ESP32 on
-constexpr Gpio PYST_PIN_PG_5VP = Gpio::B12; // 5 V sensor supply power good, keep DIAG_5VP_PIN in board.mk in sync
+constexpr Gpio PYST_PIN_PG_5VP = Gpio::B12; // 5 V sensor supply power good, only with TLS115D0: the TLS115B0 has no such output, see board.mk
 constexpr Gpio PYST_PIN_ESP_RESET = Gpio::B2; // high = ESP32-C3 held in reset
 constexpr Gpio PYST_PIN_VR1_THRESHOLD = Gpio::D14; // PWM
 constexpr Gpio PYST_PIN_KNOCK = Gpio::A2; // B21, analog, sampled by ADC3
@@ -82,8 +82,8 @@ constexpr Gpio PYST_PIN_LED4 = Gpio::B8; // yellow, active low
 
 // analog inputs, 4.7k/4.7k divider behind the buffer = 2.0 unless noted
 constexpr adc_channel_e PYST_ADC_TPS1 = EFI_ADC_11; // A14, PC1
-constexpr adc_channel_e PYST_ADC_TPS2 = EFI_ADC_7; // B15, PA7
-constexpr adc_channel_e PYST_ADC_PPS1 = EFI_ADC_6; // B11, PA6, analog 3 / pedal
+constexpr adc_channel_e PYST_ADC_TPS2 = EFI_ADC_7; // B15, PA7, free analog input or second TPS track
+constexpr adc_channel_e PYST_ADC_PPS1 = EFI_ADC_6; // B11, PA6, free analog input or pedal
 constexpr adc_channel_e PYST_ADC_PPS2 = EFI_ADC_13; // test point, PC3, analog 4 / pedal, also J1201 pin 10
 constexpr adc_channel_e PYST_ADC_MAP = EFI_ADC_9; // A19, PB1, external MAP
 constexpr adc_channel_e PYST_ADC_CLT = EFI_ADC_12; // A17, PC2, 4.7k bias
