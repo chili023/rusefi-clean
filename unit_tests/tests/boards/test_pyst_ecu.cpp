@@ -141,7 +141,12 @@ TEST(PystEcu, DefaultIsVoll) {
 	EXPECT_EQ(Gpio::Unassigned, engineConfiguration->max31855_cs[3]);
 	EXPECT_TRUE(engineConfiguration->enableSoftwareKnock);
 	EXPECT_EQ(RUSEFI, engineConfiguration->canWbo[1].type);
-	EXPECT_EQ(PYST_ADC_TPS2, engineConfiguration->tps1_2AdcChannel);
+	// free analog inputs unless the variant is switched over
+	EXPECT_EQ(PYST_VOLL_ASSIGNS_TPS2_AND_PEDAL ? PYST_ADC_TPS2 : EFI_ADC_NONE, engineConfiguration->tps1_2AdcChannel);
+	EXPECT_EQ(PYST_VOLL_ASSIGNS_TPS2_AND_PEDAL ? PYST_ADC_PPS1 : EFI_ADC_NONE, engineConfiguration->throttlePedalPositionAdcChannel);
+	// VR2 can be selected, but is nobody's default
+	auto pins = getUsedPins();
+	EXPECT_EQ(0, std::count(pins.begin(), pins.end(), PYST_PIN_VR2));
 
 	EXPECT_TRUE(pyst_ecu::validateBoardConfig());
 	expectNoDuplicatePins();
@@ -158,15 +163,16 @@ TEST(PystEcu, Dividers) {
 	EXPECT_NEAR(2.0f, engineConfiguration->vbattDividerCoeff / engineConfiguration->ignKeyAdcDivider, 0.001f);
 }
 
-TEST(PystEcu, VariantBasis) {
+TEST(PystEcu, VariantEins) {
 	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
 	applyDefaults();
-	// something on a channel which 'Basis' does not have, and something on the pin which becomes the fuel pump
+	// something on a channel which 'Eins' does not have, and something on the pin which becomes the fuel pump
 	engineConfiguration->acRelayPin = PYST_PIN_LS3;
 	engineConfiguration->idle.solenoidPin = PYST_PIN_LS1;
 	engineConfiguration->auxLinear1.hwChannel = PYST_ADC_AUX1;
+	engineConfiguration->triggerInputPins[1] = PYST_PIN_VR2;
 
-	setPystVariantConfiguration(PystVariant::Basis);
+	setPystVariantConfiguration(PystVariant::Eins);
 
 	EXPECT_EQ(PYST_PIN_INJ1, engineConfiguration->injectionPins[0]);
 	EXPECT_EQ(PYST_PIN_INJ2, engineConfiguration->injectionPins[1]);
@@ -184,6 +190,7 @@ TEST(PystEcu, VariantBasis) {
 	}
 
 	EXPECT_EQ(PYST_PIN_HALL1, engineConfiguration->triggerInputPins[0]);
+	EXPECT_EQ(Gpio::Unassigned, engineConfiguration->triggerInputPins[1]);
 	EXPECT_EQ(Gpio::Unassigned, engineConfiguration->camInputs[0]);
 	EXPECT_EQ(Gpio::Unassigned, engineConfiguration->vehicleSpeedSensorInputPin);
 	EXPECT_EQ(Gpio::Unassigned, engineConfiguration->auxSpeedSensorInputPin[0]);
@@ -210,40 +217,12 @@ TEST(PystEcu, VariantBasis) {
 	expectNoDuplicatePins();
 }
 
-TEST(PystEcu, VariantZwei) {
-	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
-	applyDefaults();
-	setPystVariantConfiguration(PystVariant::Zwei);
-
-	EXPECT_EQ(2, countAssigned(engineConfiguration->injectionPins));
-	EXPECT_EQ(2, countAssigned(engineConfiguration->ignitionPins));
-	EXPECT_EQ(PYST_PIN_IGN2, engineConfiguration->ignitionPins[1]);
-	EXPECT_EQ(PYST_PIN_LS4, engineConfiguration->fuelPumpPin);
-	EXPECT_EQ(PYST_PIN_LS_HOT1, engineConfiguration->mainRelayPin);
-	EXPECT_EQ(PYST_PIN_LS_HOT2, engineConfiguration->fanPin);
-	EXPECT_EQ(PYST_PIN_LS1, engineConfiguration->gppwm[0].pin);
-	EXPECT_EQ(PYST_PIN_HALL2, engineConfiguration->camInputs[0]);
-	EXPECT_EQ(PYST_PIN_HALL3, engineConfiguration->vehicleSpeedSensorInputPin);
-	EXPECT_EQ(PYST_PIN_WHEEL2, engineConfiguration->auxSpeedSensorInputPin[0]);
-	EXPECT_EQ(PYST_PIN_EGT2_CS, engineConfiguration->max31855_cs[1]);
-	EXPECT_EQ(Gpio::Unassigned, engineConfiguration->max31855_cs[2]);
-	EXPECT_TRUE(engineConfiguration->enableSoftwareKnock);
-	EXPECT_EQ(DISABLED, engineConfiguration->canWbo[1].type);
-
-	EXPECT_EQ(2u, engineConfiguration->cylindersCount);
-	EXPECT_EQ(0u, getCylinderNumberAtIndex(0));
-	EXPECT_EQ(1u, getCylinderNumberAtIndex(1));
-
-	EXPECT_TRUE(pyst_ecu::validateBoardConfig());
-	expectNoDuplicatePins();
-}
-
 TEST(PystEcu, BackToVoll) {
 	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
 	applyDefaults();
 	auto before = getUsedPins();
 
-	setPystVariantConfiguration(PystVariant::Basis);
+	setPystVariantConfiguration(PystVariant::Eins);
 	setPystVariantConfiguration(PystVariant::Voll);
 
 	EXPECT_EQ(before, getUsedPins());
@@ -277,6 +256,30 @@ TEST(PystEcu, ExtiLines) {
 	EXPECT_FATAL_ERROR(pyst_ecu::validateBoardConfig());
 }
 
+// VR2 (MAX9924 on PE1) has EXTI1 for itself: it can replace any of the hall inputs while all others stay assigned
+TEST(PystEcu, Vr2AsEventInput) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+
+	applyDefaults();
+	engineConfiguration->triggerInputPins[0] = PYST_PIN_VR2;
+	EXPECT_TRUE(pyst_ecu::validateBoardConfig());
+	expectNoDuplicatePins();
+
+	applyDefaults();
+	engineConfiguration->camInputs[0] = PYST_PIN_VR2;
+	EXPECT_TRUE(pyst_ecu::validateBoardConfig());
+
+	applyDefaults();
+	engineConfiguration->vehicleSpeedSensorInputPin = PYST_PIN_VR2;
+	EXPECT_TRUE(pyst_ecu::validateBoardConfig());
+
+	// two functions on VR2, or something else on EXTI1
+	engineConfiguration->camInputs[0] = PYST_PIN_VR2;
+	EXPECT_FATAL_ERROR(pyst_ecu::validateBoardConfig());
+	engineConfiguration->camInputs[0] = Gpio::B1;
+	EXPECT_FATAL_ERROR(pyst_ecu::validateBoardConfig());
+}
+
 TEST(PystEcu, VariantOnlyWhileStopped) {
 	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
 	applyDefaults();
@@ -290,6 +293,11 @@ TEST(PystEcu, VariantOnlyWhileStopped) {
 	EXPECT_EQ(2, countAssigned(engineConfiguration->injectionPins));
 	EXPECT_EQ(PYST_PIN_LS1, engineConfiguration->fuelPumpPin);
 
+	// command of the former two cylinder variant: ignored
+	pyst_ecu::boardTsAction(0x12);
+	EXPECT_EQ(PYST_PIN_LS1, engineConfiguration->fuelPumpPin);
+
 	pyst_ecu::boardTsAction(0x13);
 	EXPECT_EQ(6, countAssigned(engineConfiguration->injectionPins));
+	EXPECT_EQ(PYST_PIN_LS4, engineConfiguration->fuelPumpPin);
 }

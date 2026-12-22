@@ -14,10 +14,8 @@
 
 const char* getPystVariantName(PystVariant variant) {
 	switch (variant) {
-	case PystVariant::Basis:
-		return "Basis";
-	case PystVariant::Zwei:
-		return "Zwei";
+	case PystVariant::Eins:
+		return "Eins";
 	case PystVariant::Voll:
 		return "Voll";
 	}
@@ -26,10 +24,8 @@ const char* getPystVariantName(PystVariant variant) {
 
 const char* getPystVariantSummary(PystVariant variant) {
 	switch (variant) {
-	case PystVariant::Basis:
+	case PystVariant::Eins:
 		return "INJ1/2, IGN1, fuel pump LS1, fan LS2, no main relay, hall 1, TPS1, MAP, CLT, IAT, lambda 1, EGT1";
-	case PystVariant::Zwei:
-		return "INJ1/2, IGN1/2, GPPWM1-3, fuel pump LS4, main relay, fan, hall 1-3, wheel 2, knock, lambda 1, EGT1/2";
 	case PystVariant::Voll:
 		return "INJ1-6, IGN1-6, GPPWM1-3, fuel pump LS4, main relay, fan, hall 1-3, wheel 2, knock, lambda 1/2, EGT1/2";
 	}
@@ -147,33 +143,25 @@ void setPystVariantConfiguration(PystVariant variant) {
 	engineConfiguration->canWbo[0].type = RUSEFI;
 	engineConfiguration->canWbo[1].type = RUSEFI;
 
+	if (variant != PystVariant::Voll || !PYST_VOLL_ASSIGNS_TPS2_AND_PEDAL) {
+		engineConfiguration->tps1_2AdcChannel = EFI_ADC_NONE;
+		engineConfiguration->throttlePedalPositionAdcChannel = EFI_ADC_NONE;
+		engineConfiguration->throttlePedalPositionSecondAdcChannel = EFI_ADC_NONE;
+	}
+
 	if (variant == PystVariant::Voll) {
 		// cylinder count and firing order stay as they are
 		return;
 	}
 
-	// both small variants: injectors 3-6 and coils 3-6 have no driver, second lambda controller missing
-	clearPins(engineConfiguration->injectionPins, 2);
-	clearPins(engineConfiguration->ignitionPins, 2);
-	engineConfiguration->canWbo[1].type = DISABLED;
-
-	// single track throttle sensor: a second track without a sensor would make rusEFI declare the whole TPS invalid (redundancy check),
-	// and there is no pedal without the throttle module
-	engineConfiguration->tps1_2AdcChannel = EFI_ADC_NONE;
-	engineConfiguration->throttlePedalPositionAdcChannel = EFI_ADC_NONE;
-	engineConfiguration->throttlePedalPositionSecondAdcChannel = EFI_ADC_NONE;
-
-	if (variant == PystVariant::Zwei) {
-		engineConfiguration->cylindersCount = 2;
-		engineConfiguration->firingOrder = FO_1_2;
-		return;
-	}
-
-	// Basis: connector B does not exist
+	// Eins: connector B does not exist
 	engineConfiguration->cylindersCount = 1;
 	engineConfiguration->firingOrder = FO_1;
 
-	engineConfiguration->ignitionPins[1] = Gpio::Unassigned;
+	// no drivers for injectors 3-6 and coils 2-6, no second lambda controller
+	clearPins(engineConfiguration->injectionPins, 2);
+	clearPins(engineConfiguration->ignitionPins, 1);
+	engineConfiguration->canWbo[1].type = DISABLED;
 
 	// LS3/LS4 and the relay drivers are missing, so the two low sides of connector A get the pump and the fan
 	for (auto& channel : engineConfiguration->gppwm) {

@@ -6,7 +6,7 @@
  * NOT apply any more. All pins come from pyst_pins.h, which is generated from the PCB netlist (Firmware/tools/pins_export.py in the
  * hardware repo): never write a pin number in this file. board.mk needs two literal pins, those are checked below at compile time.
  *
- * What is assigned depends on the population variant (Basis, Zwei, Voll), see pyst_variants.cpp.
+ * What is assigned depends on the population variant (Eins, Voll), see pyst_variants.cpp.
  */
 
 #include "pch.h"
@@ -102,8 +102,9 @@ static void drivePad(Gpio pin, int level) {
 }
 
 /**
- * All loads off. The external pull-downs do the job while the MCU is in reset, but the level shifter of the coil outputs has bus-hold
- * inputs which can keep a coil on against the 10k pull-down if the MCU resets during dwell. So do not wait for the engine controller.
+ * All loads off, do not wait for the engine controller. The external pull-downs do the job while the MCU is in reset, this is the second
+ * line of defence: a level shifter with bus-hold inputs (SN74LXCH8T245 instead of SN74LXC8T245 on U401) could keep a coil on against the
+ * 10k pull-down if the MCU resets during dwell.
  */
 static void driveAllOutputsLow() {
 	for (Gpio pin : OUTPUTS) {
@@ -153,6 +154,7 @@ static void parkUnusedPads() {
 // before the configuration is loaded
 static void pyst_boardInitHardwareEarly() {
 	driveAllOutputsLow();
+	// pulled up on the PCB, only an input: not evaluated without DIAG_5VP_PIN, see board.mk
 	efiSetPadMode("5VP_STATE", PYST_PIN_PG_5VP, PAL_MODE_INPUT);
 }
 
@@ -288,6 +290,9 @@ static const char* getEventPinNote(Gpio pin) {
 	}
 	if (pin == PYST_PIN_VR1) {
 		return " (VR1)";
+	}
+	if (pin == PYST_PIN_VR2) {
+		return " (VR2)";
 	}
 	return "";
 }
@@ -438,7 +443,6 @@ void boardTsAction(uint16_t index) {
 		break;
 #ifndef EFI_BOOTLOADER
 	case 0x11:
-	case 0x12:
 	case 0x13:
 		applyPystVariant(static_cast<PystVariant>(index & 0x0f));
 		break;
