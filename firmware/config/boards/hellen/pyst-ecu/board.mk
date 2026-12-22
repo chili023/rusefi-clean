@@ -2,7 +2,8 @@
 # Pinout is NOT the Hellen MM100 pinout, see pyst_pins.h (generated from the PCB). The two pins in this file are checked against
 # pyst_pins.h at compile time in board_configuration.cpp.
 
-BOARDCPPSRC = $(BOARD_DIR)/board_configuration.cpp
+BOARDCPPSRC = $(BOARD_DIR)/board_configuration.cpp \
+  $(BOARD_DIR)/pyst_variants.cpp
 
 DDEFS += -DFIRMWARE_ID=\"pyst-ecu\" $(VAR_DEF_ENGINE_TYPE)
 DDEFS += -DEFI_SOFTWARE_KNOCK=TRUE -DSTM32_ADC_USE_ADC3=TRUE

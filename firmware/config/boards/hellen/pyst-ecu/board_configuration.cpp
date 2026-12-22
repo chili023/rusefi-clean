@@ -5,14 +5,20 @@
  * Derived from the uaEFI / uaefi-moto configuration, but the MCU pinout was re-sorted for the PCB, so the Hellen MM100 pin names do
  * NOT apply any more. All pins come from pyst_pins.h, which is generated from the PCB netlist (Firmware/tools/pins_export.py in the
  * hardware repo): never write a pin number in this file. board.mk needs two literal pins, those are checked below at compile time.
+ *
+ * What is assigned depends on the population variant (Basis, Zwei, Voll), see pyst_variants.cpp.
  */
 
 #include "pch.h"
 #include "defaults.h"
 #include "hellen_meta.h"
 #include "board_overrides.h"
+#if EFI_TUNER_STUDIO && !defined(EFI_BOOTLOADER)
+#include "tunerstudio.h"
+#endif
 
 #include "pyst_pins.h"
+#include "pyst_variants.h"
 
 // no MCU pin twice
 static constexpr bool isEveryPinUnique() {
@@ -216,7 +222,7 @@ static void setSensorInputs() {
 	engineConfiguration->auxSpeedSensorInputPin[0] = PYST_PIN_WHEEL2;
 }
 
-static void setAllChannels() {
+void setPystAllChannels() {
 	setInjectorPins();
 	setIgnitionPins();
 	setLowSidePins();
@@ -336,12 +342,10 @@ bool validateBoardConfig() {
  * See also setDefaultEngineConfiguration
  */
 static void pyst_boardDefaultConfiguration() {
-	setAllChannels();
+	setPystVariantConfiguration(PystVariant::Voll);
 
 	engineConfiguration->displayLogicLevelsInEngineSniffer = true;
 	engineConfiguration->isSdCardEnabled = true;
-
-	engineConfiguration->enableSoftwareKnock = true;
 
 	// rusEFI CAN broadcast for the dash bridge (listen-only transceiver) and RaceChrono
 	engineConfiguration->enableVerboseCanTx = true;
@@ -387,6 +391,42 @@ static void pystEspReset() {
 }
 #endif // EFI_PROD_CODE
 
+#ifndef EFI_BOOTLOADER
+// returns true if the variant was applied
+static bool applyPystVariant(PystVariant variant) {
+	const char* name = getPystVariantName(variant);
+
+	if (!engine->rpmCalculator.isStopped()) {
+		// shows up in TunerStudio as warning, the buttons there are disabled as well while the engine turns
+		warning(ObdCode::CUSTOM_INVALID_MODE_SETTING, "PyST: variant %s refused, stop the engine first", name);
+		efiPrintf("PyST: variant %s NOT applied, the engine is running", name);
+		return false;
+	}
+
+	{
+#if EFI_PROD_CODE
+		chibios_rt::CriticalSectionLocker csl;
+#endif // EFI_PROD_CODE
+		setPystVariantConfiguration(variant);
+	}
+	pyst_boardConfigOverrides();
+
+	// same sequence as for the vehicle presets: restart the hardware with the new pins, store, let TunerStudio read the tune again
+	incrementGlobalConfigurationVersion("PyST variant");
+#if EFI_CONFIGURATION_STORAGE
+	writeToFlashNow();
+#endif // EFI_CONFIGURATION_STORAGE
+#if EFI_TUNER_STUDIO
+	onApplyPreset();
+#endif // EFI_TUNER_STUDIO
+
+	efiPrintf("PyST: variant %s applied and saved, %d cylinder(s)", name, (int)engineConfiguration->cylindersCount);
+	efiPrintf("PyST: %s", getPystVariantSummary(variant));
+	efiPrintf("PyST: power cycle the ECU, knock sampling is only started or left out on boot");
+	return true;
+}
+#endif // EFI_BOOTLOADER
+
 // TS_BOARD_ACTION, see board_commands.ini (weak default in bench_test.cpp)
 void boardTsAction(uint16_t index);
 void boardTsAction(uint16_t index) {
@@ -396,6 +436,13 @@ void boardTsAction(uint16_t index) {
 		pystEspReset();
 #endif // EFI_PROD_CODE
 		break;
+#ifndef EFI_BOOTLOADER
+	case 0x11:
+	case 0x12:
+	case 0x13:
+		applyPystVariant(static_cast<PystVariant>(index & 0x0f));
+		break;
+#endif // EFI_BOOTLOADER
 	default:
 		efiPrintf("PyST: unknown board action %d", index);
 		break;
