@@ -1,5 +1,5 @@
 # PyST ECU Rev 1 - own board, STM32F407VGT6, derived from the uaEFI / uaefi-moto configuration.
-# Pinout is NOT the Hellen MM100 pinout, see pyst_pins.h (generated from the PCB). The two pins in this file are checked against
+# Pinout is NOT the Hellen MM100 pinout, see pyst_pins.h (generated from the PCB). Pins in this file are checked against
 # pyst_pins.h at compile time in board_configuration.cpp.
 
 BOARDCPPSRC = $(BOARD_DIR)/board_configuration.cpp \
@@ -17,8 +17,8 @@ DDEFS += -DSTATIC_BOARD_ID=BOARD_ID_UAEFI_B
 # keep the uaEFI code paths (engine presets etc.)
 DDEFS += -DHW_HELLEN_UAEFI=1
 DDEFS += -DHW_PYST_ECU=1
-# 5 V sensor supply power good input
-DDEFS += -DDIAG_5VP_PIN=Gpio::B12
+# No DIAG_5VP_PIN: the populated TLS115B0 has no power good output, the input is pulled up on the PCB and would always read 'good'.
+# Only if U502 is a TLS115D0 (same pins, with power good): define DIAG_5VP_PIN as PB12 here and set ts_show_analog_diag in prepend.txt.
 
 # LED1 (red), see getCommsLedPin & co in board_configuration.cpp for the others
 LED_CRITICAL_ERROR_BRAIN_PIN = -DLED_CRITICAL_ERROR_BRAIN_PIN=Gpio::D7
