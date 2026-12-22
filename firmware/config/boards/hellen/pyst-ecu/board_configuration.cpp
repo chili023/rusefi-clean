@@ -271,9 +271,63 @@ static void pyst_boardConfigOverrides() {
 	setDefaultHellenAtPullUps();
 }
 
-bool validateBoardConfig() {
-	// no CAN2 transceiver on this board
+struct PystEventInput {
+	const char* name;
+	Gpio pin;
+};
+
+static const char* getEventPinNote(Gpio pin) {
+	if (pin == PYST_PIN_WHEEL2) {
+		return " (wheel 2)";
+	}
+	if (pin == PYST_PIN_VR1) {
+		return " (VR1)";
+	}
+	return "";
+}
+
+/**
+ * The STM32 has only one external interrupt line per pin number. rusEFI finds a collision while it starts the inputs, but only as
+ * 'exti index already used' - the check here runs before any input is started and names both functions.
+ */
+static bool validateEventInputs() {
+	const PystEventInput inputs[] = {
+		{ "trigger 1", engineConfiguration->triggerInputPins[0] },
+		{ "trigger 2", engineConfiguration->triggerInputPins[1] },
+		{ "cam 1", engineConfiguration->camInputs[0] },
+		{ "cam 2", engineConfiguration->camInputs[1] },
+		{ "cam 3", engineConfiguration->camInputs[2] },
+		{ "cam 4", engineConfiguration->camInputs[3] },
+		{ "vehicle speed", engineConfiguration->vehicleSpeedSensorInputPin },
+		{ "aux speed 1", engineConfiguration->auxSpeedSensorInputPin[0] },
+		{ "aux speed 2", engineConfiguration->auxSpeedSensorInputPin[1] },
+		{ "flex", engineConfiguration->flexSensorPin },
+		{ "turbo speed", engineConfiguration->turboSpeedSensorInputPin },
+		{ "gearbox speed", engineConfiguration->tcuInputSpeedSensorPin },
+	};
+
+	for (size_t i = 0; i < efi::size(inputs); i++) {
+		int first = brainPin_to_index(inputs[i].pin);
+		if (first < 0) {
+			continue;
+		}
+		for (size_t j = i + 1; j < efi::size(inputs); j++) {
+			int second = brainPin_to_index(inputs[j].pin);
+			if (second < 0 || first % 16 != second % 16) {
+				continue;
+			}
+			criticalError("PyST: %s on P%c%d%s and %s on P%c%d%s share EXTI line %d, use only one",
+				inputs[i].name, 'A' + first / 16, first % 16, getEventPinNote(inputs[i].pin),
+				inputs[j].name, 'A' + second / 16, second % 16, getEventPinNote(inputs[j].pin),
+				first % 16);
+			return false;
+		}
+	}
 	return true;
+}
+
+bool validateBoardConfig() {
+	return validateEventInputs();
 }
 
 /**
