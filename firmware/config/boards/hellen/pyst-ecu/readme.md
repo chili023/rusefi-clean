@@ -11,14 +11,18 @@ the Hellen MM100 pinout). Hardware repo: https://github.com/chili023/code_pst-EC
     python3 Firmware/tools/pins_export.py <this folder>              # in the hardware repo
     python3 Firmware/tools/pins_export.py <this folder> --pruefen    # compare only
 
-`board_configuration.cpp`, `pyst_variants.cpp` and `knock_config.h` use the constants only. `board.mk` needs two literal pins (red LED,
-5 V power good), a wrong one there fails the build. Duplicate pins fail the build as well.
+`board_configuration.cpp`, `pyst_variants.cpp` and `knock_config.h` use the constants only. `board.mk` needs one literal pin (red LED),
+a wrong one there fails the build. Duplicate pins fail the build as well.
 
 * two Molex CMC 32 headers: A (black) = base harness, B (brown) = extension
 * 6 injectors (INJ6 on a test point), 6 logic level coil outputs (IGN5/6 on test points), 4 low side with flyback, 2 weak low side
-* crank hall 1, cam hall 2, wheel speed hall 3 and wheel 2; discrete VR input on test points
-* wheel 2 (PA0) and the discrete VR input (PE0) share EXTI line 0, `validateBoardConfig()` refuses to use both
+* crank hall 1, cam hall 2, wheel speed hall 3 and wheel 2, VR2 (MAX9924) on B12/B16; discrete VR1 on test points
+* TPS 2 (B15) and pedal (B11) are free analog inputs, see `PYST_VOLL_ASSIGNS_TPS2_AND_PEDAL` in `pyst_variants.h`
+* wheel 2 (PA0) and the discrete VR input (PE0) share EXTI line 0, `validateBoardConfig()` refuses to use both;
+  VR2 (PE1) has line 1 for itself
 * battery voltage goes through two dividers (33k/6.8k and 4.7k/4.7k = 11.7), the ignition key only through the first one (5.85)
+* no monitoring of the 5 V sensor supply: the TLS115B0 has no power good output, see `board.mk`. A short
+  circuit pulls TPS and MAP to 0 V; rusEFI reports that as TPS fault if the closed throttle voltage is above a tenth of the open one
 * outputs are driven low as early as possible, already in the bootloader; unused outputs stay low, unused SPI chip selects high
 
 ## Population variants
@@ -26,21 +30,49 @@ the Hellen MM100 pinout). Hardware repo: https://github.com/chili023/code_pst-EC
 One firmware for all boards. TunerStudio: Controller -> PyST ECU. The buttons reset all pin assignments to the defaults of the variant,
 only while the engine is stopped. Channels without parts are `NONE`.
 
-| | Basis | Zwei | Voll (default) |
-|---|---|---|---|
-| injectors | 1/2 | 1/2 | 1-6 |
-| coils | 1 | 1/2 | 1-6 |
-| fuel pump / fan / main relay | LS1 / LS2 / none | LS4 / LS_HOT2 / LS_HOT1 | LS4 / LS_HOT2 / LS_HOT1 |
-| GPPWM | none | LS1-LS3 | LS1-LS3 |
-| hall / wheel | hall 1 | hall 1-3, wheel 2 | hall 1-3, wheel 2 |
-| TPS 2, pedal | none | none | assigned |
-| knock | off | on | on |
-| lambda | 1 | 1 | 1/2 |
-| EGT | 1 | 1/2 | 1/2 |
-| cylinders | 1 | 2 | not changed |
+| | Eins | Voll (default) |
+|---|---|---|
+| injectors | 1/2 | 1-6 |
+| coils | 1 | 1-6 |
+| fuel pump / fan / main relay | LS1 / LS2 / none | LS4 / LS_HOT2 / LS_HOT1 |
+| GPPWM | none | LS1-LS3 |
+| hall / wheel | hall 1 | hall 1-3, wheel 2 |
+| VR2 | not on the board | selectable, not assigned |
+| TPS 2, pedal | none | not assigned, free analog inputs |
+| knock | off | on |
+| lambda | 1 | 1/2 |
+| EGT | 1 | 1/2 |
+| cylinders | 1 | not changed |
 
-EGT3/4, VR2 (MAX9924) and the accelerometer are not populated in any variant. Firing order is set together with the cylinder count
-because rusEFI needs both to match, nothing else about the engine is touched.
+EGT3/4 and the accelerometer are not populated in any variant. Firing order is set together with the cylinder count because rusEFI
+needs both to match, nothing else about the engine is touched.
+
+## VR2 (B12 = VR+, B16 = VR-)
+
+TunerStudio shows it as `B12/B16 VR2 (MAX9924)` for crank, cam and speed inputs. The output of the MAX9924 is inverted: it goes low when
+the sensor voltage (B12 against B16) rises above the adaptive threshold, a third of the last peak, and goes high when the voltage falls
+through zero. Only the zero crossing does not move with the amplitude, so use
+
+* `Primary Edge`, `Secondary Edge` and the cam edge: **Rising** (that is the default)
+* the sensor wired so that B12 gets positive when a tooth comes closer: the falling zero crossing is then the middle of the tooth. If the
+  timing drifts with rpm, swap B12 and B16, do not switch the edge to Falling
+* trigger types which look at one edge only; the low phase has no fixed length
+
+Speed inputs always count the falling edge of the pin, that is the threshold. This is fine for a frequency.
+
+## Switching off
+
+'Eins' has no main relay: the buffer capacitors last one to two milliseconds (calculated, not measured), a flash write needs about two
+seconds. 'Voll' keeps its relay on for one second after the ignition is gone, but an engine only counts as stopped two seconds after the
+last trigger event. So for both variants:
+
+* Engine hours are safe: written to the battery backed registers every second. The copy in flash is refreshed while the engine is stopped
+  and the ignition is on; if that did not happen for 30 engine minutes, then right after the next ignition on. The CPU stands still
+  during that write, starting the engine is delayed by it
+* A burn while the engine is running is postponed until it stops. Stop the engine with the ignition on and wait until TunerStudio shows
+  `Settings saved` instead of `Unsaved changes`, otherwise the change is lost
+* Settings are stored twice in separate flash sectors, a power cut during a write leaves the other copy valid
+* The last lines of the SD log can be missing
 
 ## Other features
 
