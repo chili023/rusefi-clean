@@ -2,12 +2,9 @@
  * @file boards/hellen/pyst-ecu/board_configuration.cpp
  *
  * PyST ECU Rev 1 - own motorcycle/dyno ECU design (https://github.com/chili023/code_pst-ECU), STM32F407VGT6.
- * Derived from the uaEFI / uaefi-moto configuration, but the MCU pinout was re-sorted for the PCB block plan
- * (06.-09.10.2026) so the Hellen MM100 pin names do NOT apply any more. All pins below come from
- * Hardware/generator/mcu_pins.py + ecu.py of the hardware repo, connector pins from connectors/A.yaml, B.yaml.
- *
- * Unchanged versus uaEFI: USB (PA11/PA12), SWD, CAN1 (PD0/PD1), SPI1 (PB3/4/5), SPI3 (PC10/PC11), I2C2 (PB10/PB11),
- * UART2 (PD5/PD6, TunerStudio serial port = on-board ESP32-C3 dash bridge), VR threshold PWM PD14, knock on PA2/ADC3.
+ * Derived from the uaEFI / uaefi-moto configuration, but the MCU pinout was re-sorted for the PCB, so the Hellen MM100 pin names do
+ * NOT apply any more. All pins come from pyst_pins.h, which is generated from the PCB netlist (Firmware/tools/pins_export.py in the
+ * hardware repo): never write a pin number in this file. board.mk needs two literal pins, those are checked below at compile time.
  */
 
 #include "pch.h"
@@ -15,104 +12,182 @@
 #include "hellen_meta.h"
 #include "board_overrides.h"
 
-// --- LEDs: LED1 red PA15 (critical error, see board.mk), LED2 PB7, LED3 PB6, LED4 PD7
+#include "pyst_pins.h"
+
+// no MCU pin twice
+static constexpr bool isEveryPinUnique() {
+	for (size_t i = 0; i < efi::size(PYST_ALL_PINS); i++) {
+		for (size_t j = i + 1; j < efi::size(PYST_ALL_PINS); j++) {
+			if (PYST_ALL_PINS[i] == PYST_ALL_PINS[j]) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+static_assert(isEveryPinUnique(), "pyst_pins.h assigns one MCU pin to two functions");
+
+// these two have to be literals in board.mk because generic code uses them without knowing this board
+#ifdef LED_CRITICAL_ERROR_BRAIN_PIN
+static_assert(LED_CRITICAL_ERROR_BRAIN_PIN == PYST_PIN_LED1, "board.mk: LED_CRITICAL_ERROR_BRAIN_PIN does not match the PCB");
+#endif
+#ifdef DIAG_5VP_PIN
+static_assert(DIAG_5VP_PIN == PYST_PIN_PG_5VP, "board.mk: DIAG_5VP_PIN does not match the PCB");
+#endif
+
+// LED1 red is the critical error LED, see board.mk
 Gpio getCommsLedPin() {
-	return Gpio::B6; // LED3
+	return PYST_PIN_LED3;
 }
 
 Gpio getRunningLedPin() {
-	return Gpio::B7; // LED2
+	return PYST_PIN_LED2;
 }
 
 Gpio getWarningLedPin() {
-	return Gpio::D7; // LED4
+	return PYST_PIN_LED4;
 }
 
-// injectors 5/6 and coils 5/6 exist on the PCB but end on test points (no connector pin)
+static Gpio OUTPUTS[] = {
+	PYST_PIN_INJ1,
+	PYST_PIN_INJ2,
+	PYST_PIN_INJ3,
+	PYST_PIN_INJ4,
+	PYST_PIN_INJ5,
+	PYST_PIN_INJ6, // test point
+	PYST_PIN_LS1,  // low side with flyback
+	PYST_PIN_LS2,
+	PYST_PIN_LS3,
+	PYST_PIN_LS4,
+	PYST_PIN_LS_HOT1, // weak low side (relay, no flyback)
+	PYST_PIN_LS_HOT2,
+	// logic level coil outputs
+	PYST_PIN_IGN1,
+	PYST_PIN_IGN2,
+	PYST_PIN_IGN3,
+	PYST_PIN_IGN4,
+	PYST_PIN_IGN5, // test point
+	PYST_PIN_IGN6, // test point
+};
+
+int getBoardMetaOutputsCount() {
+	return efi::size(OUTPUTS);
+}
+
+int getBoardMetaLowSideOutputsCount() {
+	return getBoardMetaOutputsCount() - 6;
+}
+
+Gpio* getBoardMetaOutputs() {
+	return OUTPUTS;
+}
+
+int getBoardMetaDcOutputsCount() {
+	return 0;
+}
+
 static void setInjectorPins() {
-	engineConfiguration->injectionPins[0] = Gpio::E10; // A2
-	engineConfiguration->injectionPins[1] = Gpio::E8;  // A5
-	engineConfiguration->injectionPins[2] = Gpio::C8;  // B5
-	engineConfiguration->injectionPins[3] = Gpio::C6;  // B6
-	engineConfiguration->injectionPins[4] = Gpio::C12; // test point
-	engineConfiguration->injectionPins[5] = Gpio::B8;  // test point
+	engineConfiguration->injectionPins[0] = PYST_PIN_INJ1;
+	engineConfiguration->injectionPins[1] = PYST_PIN_INJ2;
+	engineConfiguration->injectionPins[2] = PYST_PIN_INJ3;
+	engineConfiguration->injectionPins[3] = PYST_PIN_INJ4;
+	engineConfiguration->injectionPins[4] = PYST_PIN_INJ5;
+	engineConfiguration->injectionPins[5] = PYST_PIN_INJ6;
 }
 
 static void setIgnitionPins() {
-	engineConfiguration->ignitionPins[0] = Gpio::B15; // A15
-	engineConfiguration->ignitionPins[1] = Gpio::D13; // B13
-	engineConfiguration->ignitionPins[2] = Gpio::D8;  // B22
-	engineConfiguration->ignitionPins[3] = Gpio::D10; // B25
-	engineConfiguration->ignitionPins[4] = Gpio::D12; // test point
-	engineConfiguration->ignitionPins[5] = Gpio::B13; // test point
+	engineConfiguration->ignitionPins[0] = PYST_PIN_IGN1;
+	engineConfiguration->ignitionPins[1] = PYST_PIN_IGN2;
+	engineConfiguration->ignitionPins[2] = PYST_PIN_IGN3;
+	engineConfiguration->ignitionPins[3] = PYST_PIN_IGN4;
+	engineConfiguration->ignitionPins[4] = PYST_PIN_IGN5;
+	engineConfiguration->ignitionPins[5] = PYST_PIN_IGN6;
 }
 
-static void setGppwmPins() {
-	// all four with flyback diode
-	engineConfiguration->gppwm[0].pin = Gpio::E7;  // A3 GPPWM1
-	engineConfiguration->gppwm[1].pin = Gpio::E9;  // A4 GPPWM2
-	engineConfiguration->gppwm[2].pin = Gpio::A8;  // B7 GPPWM3
-	// GPPWM4 (PD15, B8) is the default fuel pump output, see below
+static void setLowSidePins() {
+	// LS1-LS4 have a flyback diode
+	engineConfiguration->gppwm[0].pin = PYST_PIN_LS1;
+	engineConfiguration->gppwm[1].pin = PYST_PIN_LS2;
+	engineConfiguration->gppwm[2].pin = PYST_PIN_LS3;
+	engineConfiguration->fuelPumpPin = PYST_PIN_LS4;
+
+	// weak low side outputs without flyback
+	engineConfiguration->mainRelayPin = PYST_PIN_LS_HOT1;
+	engineConfiguration->fanPin = PYST_PIN_LS_HOT2;
 }
 
 static void setEgtPins() {
-	// SPI3, MOSI not needed, one-way communication; PC12 is injector 5 on this board!
+	// MOSI not needed, one-way communication
 	engineConfiguration->is_enabled_spi_3 = true;
-	engineConfiguration->spi3misoPin = Gpio::C11;
-	engineConfiguration->spi3sckPin = Gpio::C10;
+	engineConfiguration->spi3misoPin = PYST_PIN_SPI3_MISO;
+	engineConfiguration->spi3sckPin = PYST_PIN_SPI3_SCK;
 	engineConfiguration->spi3mosiPin = Gpio::Unassigned;
 	engineConfiguration->max31855spiDevice = SPI_DEVICE_3;
 
-	engineConfiguration->max31855_cs[0] = Gpio::C13; // EGT1, header A28/A29
-	engineConfiguration->max31855_cs[1] = Gpio::E5;  // EGT2, header A30/A31
-	engineConfiguration->max31855_cs[2] = Gpio::E3;  // EGT3, chip not populated, test points
-	engineConfiguration->max31855_cs[3] = Gpio::E6;  // EGT4, chip not populated, test points
+	engineConfiguration->max31855_cs[0] = PYST_PIN_EGT1_CS;
+	engineConfiguration->max31855_cs[1] = PYST_PIN_EGT2_CS;
+	engineConfiguration->max31855_cs[2] = PYST_PIN_EGT3_CS;
+	engineConfiguration->max31855_cs[3] = PYST_PIN_EGT4_CS;
+}
+
+static void setSensorInputs() {
+	engineConfiguration->tps1_1AdcChannel = PYST_ADC_TPS1;
+	engineConfiguration->tps1_2AdcChannel = PYST_ADC_TPS2;
+	engineConfiguration->clt.adcChannel = PYST_ADC_CLT; // 4.7k bias
+	engineConfiguration->iat.adcChannel = PYST_ADC_IAT; // 4.7k bias
+	engineConfiguration->map.sensor.hwChannel = PYST_ADC_MAP;
+	setPPSInputs(PYST_ADC_PPS1, PYST_ADC_PPS2);
+
+	engineConfiguration->triggerInputPins[0] = PYST_PIN_HALL1; // crank
+	engineConfiguration->camInputs[0] = PYST_PIN_HALL2;
+
+	// hall 3 as vehicle speed, wheel sensor 2 (4.7k pull-up) as aux speed 1 for the slip ratio
+	engineConfiguration->vehicleSpeedSensorInputPin = PYST_PIN_HALL3;
+	engineConfiguration->auxSpeedSensorInputPin[0] = PYST_PIN_WHEEL2;
+}
+
+static void setAllChannels() {
+	setInjectorPins();
+	setIgnitionPins();
+	setLowSidePins();
+	setEgtPins();
+	setSensorInputs();
 }
 
 static void setSdAndAccelerometer() {
-	// SD card and LIS2DH12 share SPI1 (PB3 SCK, PB4 MISO, PB5 MOSI)
-	enableHellenSpi1();
-	engineConfiguration->sdCardCsPin = Gpio::E2;
+	// SD card, accelerometer (LIS2DH12, not populated) and the expansion header share SPI1
+	engineConfiguration->is_enabled_spi_1 = true;
+	engineConfiguration->spi1mosiPin = PYST_PIN_SPI1_MOSI;
+	engineConfiguration->spi1misoPin = PYST_PIN_SPI1_MISO;
+	engineConfiguration->spi1sckPin = PYST_PIN_SPI1_SCK;
+	engineConfiguration->sdCardCsPin = PYST_PIN_SD_CS;
 	engineConfiguration->sdCardSpiDevice = SPI_DEVICE_1;
 	engineConfiguration->isSdCardEnabled = true;
-	engineConfiguration->accelerometerCsPin = Gpio::B9;
-}
-
-static void setupDefaultSensorInputs() {
-	engineConfiguration->tps1_1AdcChannel = EFI_ADC_9;  // A14 TPS1 (PB1)
-	engineConfiguration->tps1_2AdcChannel = EFI_ADC_11; // B15 TPS2 (PC1)
-	engineConfiguration->clt.adcChannel = EFI_ADC_1;    // A17 CLT (PA1), 4.7k bias
-	engineConfiguration->iat.adcChannel = EFI_ADC_14;   // A32 IAT (PC4), 4.7k bias
-	engineConfiguration->map.sensor.hwChannel = EFI_ADC_3; // A19 external MAP (PA3)
-	setPPSInputs(EFI_ADC_6, EFI_ADC_5);                 // B11 PPS1 (PA6), PPS2 (PA5) test point only
-
-	// battery voltage 33k/6.8k on PC2, ignition key 33k/6.8k on PC0
-	engineConfiguration->vbattAdcChannel = EFI_ADC_12;
-	engineConfiguration->ignKeyAdcChannel = EFI_ADC_10;
-	engineConfiguration->ignKeyAdcDivider = (33 + 6.8) / 6.8;
-
-	// crank hall 1 on A13, cam hall 2 on B14; VR inputs PE0 (discrete) / PE1 (MAX9924) on test points as alternative
-	engineConfiguration->triggerInputPins[0] = Gpio::E12; // A13 HALL1
-	engineConfiguration->camInputs[0] = Gpio::E13;        // B14 HALL2
-
-	// wheel speed: hall 3 (B10) as vehicle speed, wheel sensor 2 (B9, 4.7k pull-up) as aux speed 1 for slip ratio
-	engineConfiguration->vehicleSpeedSensorInputPin = Gpio::E14;
-	engineConfiguration->auxSpeedSensorInputPin[0] = Gpio::A4;
+	engineConfiguration->accelerometerCsPin = PYST_PIN_ACC_CS;
 }
 
 static void pyst_boardConfigOverrides() {
-	// PWR_EN on PD2 switches the 5 V sensor supply, the ESP32 regulator and the output drivers
-	setHellenEnPin(Gpio::D2);
+	// switches the 5 V sensor supply, +5VA, 3.3 V for SD card and thermocouples and the ESP32 regulator
+	setHellenEnPin(PYST_PIN_PWR_EN);
 
-	setHellenAnalogDividers(); // 2.0 analog divider, 5.835 vbatt divider, adcVcc 3.29
-	engineConfiguration->vbattAdcChannel = EFI_ADC_12;
+	setHellenAnalogDividers(); // 2.0 analog divider, adcVcc 3.29
+	// +12V goes through 33k/6.8k and then through a buffered analog channel with its own 2.0 divider
+	engineConfiguration->vbattAdcChannel = PYST_ADC_VBATT;
+	engineConfiguration->vbattDividerCoeff = 2.0f * (33 + 6.8) / 6.8;
+	// the ignition key input has the same 33k/6.8k divider, but is wired directly to the MCU
+	engineConfiguration->ignKeyAdcChannel = PYST_ADC_IGN_KEY;
+	engineConfiguration->ignKeyAdcDivider = (33 + 6.8) / 6.8;
 
 	setSdAndAccelerometer();
 
-	engineConfiguration->vrThreshold[0].pin = Gpio::D14; // discrete VR input threshold PWM
+	engineConfiguration->vrThreshold[0].pin = PYST_PIN_VR1_THRESHOLD; // discrete VR input threshold PWM
 
-	engineConfiguration->canTxPin = Gpio::D1;
-	engineConfiguration->canRxPin = Gpio::D0;
+	engineConfiguration->canTxPin = PYST_PIN_CAN_TX;
+	engineConfiguration->canRxPin = PYST_PIN_CAN_RX;
+
+	// LPS22HB on I2C2 is the barometric sensor
+	engineConfiguration->lps25BaroSensorScl = PYST_PIN_I2C_SCL;
+	engineConfiguration->lps25BaroSensorSda = PYST_PIN_I2C_SDA;
 
 	setDefaultHellenAtPullUps();
 }
@@ -128,34 +203,19 @@ bool validateBoardConfig() {
  * See also setDefaultEngineConfiguration
  */
 static void pyst_boardDefaultConfiguration() {
-	setInjectorPins();
-	setIgnitionPins();
-	setGppwmPins();
-	setEgtPins();
-
-	// LPS22HB on I2C2 (PB10/PB11) is the barometric sensor
-	setHellenMMbaro();
+	setAllChannels();
 
 	engineConfiguration->displayLogicLevelsInEngineSniffer = true;
 	engineConfiguration->isSdCardEnabled = true;
 
 	engineConfiguration->enableSoftwareKnock = true;
 
-	engineConfiguration->canTxPin = Gpio::D1;
-	engineConfiguration->canRxPin = Gpio::D0;
 	// rusEFI CAN broadcast for the dash bridge (listen-only transceiver) and RaceChrono
 	engineConfiguration->enableVerboseCanTx = true;
-
-	// weak low side outputs: main relay on B24 (PD11), fan on B28 (PB14); fuel pump on GPPWM4 (B8, PD15)
-	engineConfiguration->mainRelayPin = Gpio::D11;
-	engineConfiguration->fanPin = Gpio::B14;
-	engineConfiguration->fuelPumpPin = Gpio::D15;
 
 	// no ETB H-bridges on the ECU: the throttle lives on a stacked CAN module (J1201)
 	engineConfiguration->etbFunctions[0] = DC_None;
 	engineConfiguration->etbFunctions[1] = DC_None;
-
-	setupDefaultSensorInputs();
 
 	// UART2 -> ESP32-C3 dash bridge, 460800 baud (0.16 % error on the 42 MHz APB1)
 	engineConfiguration->tunerStudioSerialSpeed = 460800;
@@ -175,55 +235,17 @@ static void pyst_boardDefaultConfiguration() {
 
 	setTPS1Calibration(100, 650);
 
-	// two on-board wideband controllers (hardware index 1 and 5)
+	// on-board wideband controllers on CAN (hardware index 1 and 5)
 	hellenWbo();
 }
 
-static Gpio OUTPUTS[] = {
-	Gpio::E10, // A2 injector output 1
-	Gpio::E8,  // A5 injector output 2
-	Gpio::C8,  // B5 injector output 3
-	Gpio::C6,  // B6 injector output 4
-	Gpio::C12, // injector output 5 (test point)
-	Gpio::B8,  // injector output 6 (test point)
-	Gpio::E7,  // A3 GPPWM1 low side (has flyback)
-	Gpio::E9,  // A4 GPPWM2 low side (has flyback)
-	Gpio::A8,  // B7 GPPWM3 low side (has flyback)
-	Gpio::D15, // B8 GPPWM4 low side (has flyback)
-	Gpio::D11, // B24 weak low side 1 (relay, no flyback)
-	Gpio::B14, // B28 weak low side 2 (relay, no flyback)
-	// logic level coil outputs
-	Gpio::B15, // A15 Coil 1
-	Gpio::D13, // B13 Coil 2
-	Gpio::D8,  // B22 Coil 3
-	Gpio::D10, // B25 Coil 4
-	Gpio::D12, // Coil 5 (test point)
-	Gpio::B13, // Coil 6 (test point)
-};
-
-int getBoardMetaOutputsCount() {
-	return efi::size(OUTPUTS);
-}
-
-int getBoardMetaLowSideOutputsCount() {
-	return getBoardMetaOutputsCount() - 6;
-}
-
-Gpio* getBoardMetaOutputs() {
-	return OUTPUTS;
-}
-
-int getBoardMetaDcOutputsCount() {
-	return 0;
-}
-
 #if EFI_PROD_CODE
-// PB2 (BOOT1 pull-down 10k) drives Q1301: high = ESP32-C3 held in reset
+// BOOT1 pin (pull-down 10k) drives Q1301: high = ESP32-C3 held in reset
 static OutputPin espResetPin;
 
 static void pystEspReset() {
 	if (!espResetPin.isInitialized()) {
-		espResetPin.initPin("ESP_RST", Gpio::B2);
+		espResetPin.initPin("ESP_RST", PYST_PIN_ESP_RESET);
 	}
 	efiPrintf("PyST: resetting ESP32 dash bridge");
 	espResetPin.setValue(1);

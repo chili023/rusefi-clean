@@ -1,5 +1,7 @@
-# PyST ECU Rev 1 - connector A. Generated 2026-10-29 from ecu.kicad_pcb (Firmware/doku/stecker.md in code_pst-ECU).
-# Pins 1-8 are 1.5 mm contacts, 9-32 are 0.64 mm contacts. MCU pins per Hardware/generator/mcu_pins.py (not Hellen MM100).
+# PyST ECU Rev 1 - connector A.
+# Generated 2026-12-22 by Firmware/tools/pins_export.py of the hardware repo (code_pst-ECU), do not edit by hand.
+# Source: pad nets of neuaufbau_h95_v2_route5.kicad_pcb, sha256 e2f18e88a80d.
+# Pins 1-8 are 1.5 mm contacts, 9-32 are 0.64 mm contacts. MCU pins are not the Hellen MM100 pins.
 
 pins:
   - pin: A1
@@ -7,47 +9,47 @@ pins:
     function: "Leistungsmasse"
 
   - pin: A2
-    id: E10
+    id: E4
     class: outputs
-    type: inj
-    function: "Einspritzduese 1"
-    ts_name: "___ Einspritzduese 1"
+    type: ls
+    function: "GPPWM2 Low-Side mit Freilauf"
+    ts_name: "___ GPPWM2"
 
   - pin: A3
-    id: E7
+    id: E5
     class: outputs
     type: ls
     function: "GPPWM1 Low-Side mit Freilauf"
     ts_name: "___ GPPWM1"
 
   - pin: A4
-    id: E9
-    class: outputs
-    type: ls
-    function: "GPPWM2 Low-Side mit Freilauf"
-    ts_name: "___ GPPWM2"
+    type: 12v
+    function: "+12 V Batterie (ueber F2)"
 
   - pin: A5
-    id: E8
+    id: E2
     class: outputs
     type: inj
     function: "Einspritzduese 2"
     ts_name: "___ Einspritzduese 2"
 
   - pin: A6
-    type: can
-    function: "CAN Low"
+    id: E3
+    class: outputs
+    type: inj
+    function: "Einspritzduese 1"
+    ts_name: "___ Einspritzduese 1"
 
   - pin: A7
-    type: can
-    function: "CAN High (intern auch Lambda-Regler, E-Gas-Modul)"
+    type: 12v
+    function: "+12 V nach Sicherung (Lambda-Heizung +)"
 
   - pin: A8
-    type: 12v
-    function: "+12 V Batterie (ueber F2)"
+    type: wbo
+    function: "Lambda 1 Heizung - (Sonden-Pin 3)"
 
   - pin: A9
-    id: EFI_ADC_10
+    id: EFI_ADC_14
     class: analog_inputs
     type: 12v
     function: "Zuendung (Schluessel), Teiler 33k/6,8k"
@@ -66,32 +68,32 @@ pins:
     function: "Sensormasse"
 
   - pin: A13
-    id: E12
+    id: B13
     class: event_inputs
     type: hall
     function: "Hall 1 Kurbelwelle"
     ts_name: "___ Hall 1 Kurbel"
 
   - pin: A14
-    id: EFI_ADC_9
+    id: EFI_ADC_11
     class: analog_inputs
     type: av
     function: "TPS 1"
     ts_name: "___ TPS 1"
 
   - pin: A15
-    id: B15
+    id: C8
     class: outputs
     type: ign
     function: "Zuendspule 1 (Logik 5 V)"
     ts_name: "___ Zuendspule 1"
 
   - pin: A16
-    type: wbo
-    function: "Lambda 1 Heizung - (Sonden-Pin 3)"
+    type: can
+    function: "CAN High (intern auch Lambda-Regler, E-Gas-Modul)"
 
   - pin: A17
-    id: EFI_ADC_1
+    id: EFI_ADC_12
     class: analog_inputs
     type: at
     function: "CLT (4,7k Bias)"
@@ -102,15 +104,15 @@ pins:
     function: "Lambda 1 Ip (Sonden-Pin 1)"
 
   - pin: A19
-    id: EFI_ADC_3
+    id: EFI_ADC_9
     class: analog_inputs
     type: av
     function: "MAP extern"
     ts_name: "___ MAP"
 
   - pin: A20
-    type: 12v
-    function: "+12 V nach Sicherung (Lambda-Heizung +)"
+    type: can
+    function: "CAN Low"
 
   - pin: A21
     type: wbo
@@ -141,12 +143,15 @@ pins:
     function: "Leistungsmasse"
 
   - pin: A28
-    type: egt
-    function: "EGT1 + (Chromel), MAX31855 #1"
+    id: EFI_ADC_10
+    class: analog_inputs
+    type: at
+    function: "IAT (4,7k Bias)"
+    ts_name: "___ IAT"
 
   - pin: A29
     type: egt
-    function: "EGT1 - (Alumel)"
+    function: "EGT2 - (Alumel)"
 
   - pin: A30
     type: egt
@@ -154,14 +159,11 @@ pins:
 
   - pin: A31
     type: egt
-    function: "EGT2 - (Alumel)"
+    function: "EGT1 - (Alumel)"
 
   - pin: A32
-    id: EFI_ADC_14
-    class: analog_inputs
-    type: at
-    function: "IAT (4,7k Bias)"
-    ts_name: "___ IAT"
+    type: egt
+    function: "EGT1 + (Chromel), MAX31855 #1"
 
 info:
   cid: a

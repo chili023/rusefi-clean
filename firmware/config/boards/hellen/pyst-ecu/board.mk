@@ -1,5 +1,6 @@
 # PyST ECU Rev 1 - own board, STM32F407VGT6, derived from the uaEFI / uaefi-moto configuration.
-# Pinout is NOT the Hellen MM100 pinout (see board_configuration.cpp and readme.md).
+# Pinout is NOT the Hellen MM100 pinout, see pyst_pins.h (generated from the PCB). The two pins in this file are checked against
+# pyst_pins.h at compile time in board_configuration.cpp.
 
 BOARDCPPSRC = $(BOARD_DIR)/board_configuration.cpp
 
@@ -18,8 +19,8 @@ DDEFS += -DHW_PYST_ECU=1
 # 5 V sensor supply power good input
 DDEFS += -DDIAG_5VP_PIN=Gpio::B12
 
-# LED1 (red) on PA15, see getCommsLedPin & co in board_configuration.cpp for the others
-LED_CRITICAL_ERROR_BRAIN_PIN = -DLED_CRITICAL_ERROR_BRAIN_PIN=Gpio::A15
+# LED1 (red), see getCommsLedPin & co in board_configuration.cpp for the others
+LED_CRITICAL_ERROR_BRAIN_PIN = -DLED_CRITICAL_ERROR_BRAIN_PIN=Gpio::D7
 
 DDEFS += -DSTM32_ICU_USE_TIM1=TRUE -DSTM32_PWM_USE_TIM1=FALSE
 DDEFS += -DEFI_SENT_SUPPORT=TRUE
