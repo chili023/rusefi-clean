@@ -150,8 +150,12 @@ static blt_bool checkIfResetLoop(void) {
 	return (wd_counter > maxWdRebootCounter);
 }
 
+// the bootloader may wait for a connection for a while: a board can bring its outputs into a safe state right away
+PUBLIC_API_WEAK void boardBootloaderInit() { }
+
 int main(void) {
 	halInit();
+	boardBootloaderInit();
 	chSysInit();
 
 	baseMCUInit();
