@@ -123,6 +123,37 @@ static bool isPadFree(Gpio pin) {
 	return getPinFunction(pin) == nullptr;
 }
 
+static void setInputPad(Gpio pin, iomode_t mode) {
+	palSetPadMode(getHwPort("pyst", pin), getHwPin("pyst", pin), mode);
+}
+
+// level of an input pad 20 us after the given pull resistor was switched on
+static int readPadWithPull(Gpio pin, iomode_t mode) {
+	setInputPad(pin, mode);
+	efitick_t start = getTimeNowNt();
+	// the counter is the way out if the timer does not run for whatever reason
+	for (int i = 0; i < 10'000 && getTimeNowNt() - start < US2NT(20); i++) {
+	}
+	return palReadPad(getHwPort("pyst", pin), getHwPin("pyst", pin));
+}
+
+// a pad which follows both internal pull resistors is not connected to anything
+static bool isPadFloating(Gpio pin) {
+	return readPadWithPull(pin, PAL_MODE_INPUT_PULLDOWN) == PAL_LOW && readPadWithPull(pin, PAL_MODE_INPUT_PULLUP) == PAL_HIGH;
+}
+
+/**
+ * 'Eins': the discrete VR input is not populated and nothing else is connected to its pin, a pull-down keeps it from floating.
+ * 'Voll': push-pull output of a 74AHC1G02 at 5 V. It would not care about the ~40k, but the STM32 data sheet wants the internal pull
+ * resistors to be disabled on every pin which gets more than VDD + 0.3 V.
+ * Look at the pin instead of the configuration, because a new board starts with the configuration for 'Voll'.
+ */
+static void parkUnusedVrInput() {
+	if (isPadFree(PYST_PIN_VR1)) {
+		setInputPad(PYST_PIN_VR1, isPadFloating(PYST_PIN_VR1) ? PAL_MODE_INPUT_PULLDOWN : PAL_MODE_INPUT);
+	}
+}
+
 /**
  * Pads which exist on the PCB but are not used by the current configuration: outputs are held low, chip selects are held high.
  * SD_CS has only a 33k pull-up which loses against the ~40k pull-down which is the default for all pads after reset.
@@ -149,6 +180,8 @@ static void parkUnusedPads() {
 			drivePad(pin, 1);
 		}
 	}
+
+	parkUnusedVrInput();
 }
 
 // before the configuration is loaded
@@ -272,7 +305,7 @@ static void pyst_boardConfigOverrides() {
 	engineConfiguration->canTxPin = PYST_PIN_CAN_TX;
 	engineConfiguration->canRxPin = PYST_PIN_CAN_RX;
 
-	// LPS22HB on I2C2 is the barometric sensor
+	// LPS22HB or LPS22HH on I2C2 is the barometric sensor
 	engineConfiguration->lps25BaroSensorScl = PYST_PIN_I2C_SCL;
 	engineConfiguration->lps25BaroSensorSda = PYST_PIN_I2C_SDA;
 
