@@ -3,10 +3,13 @@
  * @brief Resettable engine hour counters which survive power cycles
  *
  * Counters run while the engine is turning. Primary storage are the battery backed
- * RTC backup registers (written every second, no flash wear, no CPU freeze), secondary
- * storage is a copy inside persistentState which is saved to internal flash while the
- * engine is stopped. The flash copy is only used if the backup registers are lost
- * (for example backup battery empty or replaced).
+ * RTC backup registers (written every second, no flash wear, no CPU freeze). The flash copy
+ * is only used if the backup registers are lost (for example backup battery empty or replaced):
+ * a small record is appended to flash whenever the engine has stopped, see engine_hours_log.h.
+ * Never during the first seconds after ignition on and never while the engine is started or runs. The main
+ * relay stays on until the record is written. Without main relay a record needs a few seconds of
+ * ignition on with the engine stopped, before or after a ride.
+ * Every burn of the settings contains the counters as well.
  */
 
 #pragma once
@@ -31,6 +34,8 @@ enum class engine_hours_counter_e : uint8_t {
 class EngineHours : public EngineModule {
 public:
 	void onSlowCallback() override;
+	// keep the main relay on until the counters are in flash
+	bool needsDelayedShutoff() override;
 
 	// Zero one counter. Only allowed while engine is stopped.
 	void reset(size_t index);
@@ -40,8 +45,13 @@ public:
 	uint32_t getSeconds(size_t index) const;
 	float getHours(size_t index) const;
 
+	// Append the counters to flash. Only for the storage manager thread: it is the only one who writes to flash
+	void writeFlashRecord();
+
 	// number of times a flash save was requested, for diagnostics and tests
 	uint32_t flashSaveCounter = 0;
+	// number of times a complete settings write (long CPU freeze) was requested because there is no room for a record
+	uint32_t settingsWriteCounter = 0;
 
 #if EFI_UNIT_TEST
 	// simulate a power cycle
@@ -53,14 +63,19 @@ public:
 private:
 	void init();
 	void storeToBackup();
-	void updateFlashCopy(bool forceSave);
+	bool isFlashCopyOutdated() const;
+	void updateFlashCopy();
+	void requestSettingsWrite();
 
 	bool m_isInitialized = false;
 	engine_hours_s m_hours{};
 	// what was last sent to flash
 	engine_hours_s m_lastFlashSave{};
+	// save even if nothing has changed
+	bool m_isSaveRequested = false;
 
 	Timer m_timer;
+	Timer m_ignitionTimer;
 	float m_fractionalSeconds = 0;
 };
 
@@ -71,4 +86,9 @@ engine_hours_s& engineHoursFlashCopy();
 void handleEngineHoursCommand(uint16_t index);
 #if EFI_UNIT_TEST
 void engineHoursLoseBackupForTest();
+// erase both the log and the copy inside the settings
+void engineHoursEraseFlashForTest();
+// a burn stores the counters together with the settings and erases the log
+void engineHoursBurnForTest();
+void engineHoursSetLogSizeForTest(size_t records);
 #endif

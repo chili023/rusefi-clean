@@ -14,8 +14,31 @@
 #include "mpu_util.h"
 #endif
 
+// after the ignition was switched on
+#define NO_FLASH_WRITE_AFTER_IGNITION_ON_S 10
+// after the last trigger event: a stalled engine is started again right away
+#define NO_FLASH_WRITE_AFTER_ENGINE_MOVED_S 5
+
 /* If any setting storage is exist or we are in unit test */
 #if EFI_CONFIGURATION_STORAGE || defined(EFI_UNIT_TEST)
+
+#if EFI_SHAFT_POSITION_INPUT
+/**
+ * Saving the settings freezes the MCU for about two seconds: no spark and no fuel if somebody starts the engine meanwhile.
+ * @return true if a start is likely, the write has to wait then
+ */
+static bool isEngineStartLikely() {
+	if (engine->module<IgnitionController>()->secondsSinceIgnitionOn() < NO_FLASH_WRITE_AFTER_IGNITION_ON_S) {
+		return true;
+	}
+
+	// nobody can start without ignition, for example while the main relay is still on or with USB power only
+	return isIgnVoltage()
+		&& (engine->triggerCentral.getSecondsSinceTriggerEvent(getTimeNowNt()) < NO_FLASH_WRITE_AFTER_ENGINE_MOVED_S
+			|| enginePins.starterControl.getLogicValue());
+}
+#endif // EFI_SHAFT_POSITION_INPUT
+
 bool storageAllowWriteID(StorageItemId id)
 {
 #if (EFI_STORAGE_INT_FLASH == TRUE) || defined(EFI_UNIT_TEST)
@@ -31,7 +54,7 @@ bool storageAllowWriteID(StorageItemId id)
 
 #if EFI_SHAFT_POSITION_INPUT
 		// MCU does not support write while executing, check if engine is stopped
-		if (engine->triggerCentral.directSelfStimulation || engine->rpmCalculator.isStopped()) {
+		if (engine->triggerCentral.directSelfStimulation || (engine->rpmCalculator.isStopped() && !isEngineStartLikely())) {
 			return true;
 		} else {
 			// rusEfi usually runs on hardware which halts execution while writing to internal flash, so we
@@ -86,6 +109,9 @@ static bool storageWriteID(uint32_t id) {
 		return writeToFlashNowImpl();
 	} else if (id == EFI_LTFT_RECORD_ID) {
 		engine->module<LongTermFuelTrim>()->store();
+		return true;
+	} else if (id == EFI_ENGINE_HOURS_RECORD_ID) {
+		engine->module<EngineHours>()->writeFlashRecord();
 		return true;
 	} else {
 		efiPrintf("Requested to write unknown record id %ld", id);

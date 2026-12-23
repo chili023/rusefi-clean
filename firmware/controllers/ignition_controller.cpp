@@ -25,6 +25,11 @@ void IgnitionController::onSlowCallback() {
 	// input misconfigured (or the ADC hasn't started yet)
 	auto hasIgnVoltage = isIgnVoltage();
 
+	if (!m_isPoweredUp) {
+		m_isPoweredUp = true;
+		m_ignitionOnTimer.reset();
+	}
+
 	if (hasIgnVoltage) {
 		m_timeSinceIgnVoltage.reset();
 	}
@@ -42,5 +47,8 @@ void IgnitionController::onSlowCallback() {
 
 	// Store state and notify other modules of the change
 	m_lastState = hasIgnVoltage;
+	if (hasIgnVoltage) {
+		m_ignitionOnTimer.reset();
+	}
 	engine->engineModules.apply_all([&](auto& m) { m.onIgnitionStateChanged(hasIgnVoltage); });
 }

@@ -50,7 +50,11 @@ enum StorageItemId {
 	EFI_SETTINGS_BACKUP_RECORD_ID = 2,
 	EFI_LTFT_RECORD_ID = 3,
 
-	EFI_STORAGE_TOTAL_ITEMS
+	EFI_STORAGE_TOTAL_ITEMS,
+
+	// Not an item of a storage: the storage manager appends the record to internal flash, see engine_hours_log.h
+	// Far away from the other ids, 31 is the last one which fits into a storage manager message
+	EFI_ENGINE_HOURS_RECORD_ID = 31
 };
 
 // exported for unit tests only
