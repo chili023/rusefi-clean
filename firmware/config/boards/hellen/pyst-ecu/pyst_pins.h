@@ -3,8 +3,8 @@
  *
  * MCU pins of the PyST ECU, connector pins in the comments.
  *
- * Generated 2026-12-22 by Firmware/tools/pins_export.py of the hardware repo (code_pst-ECU), do not edit by hand.
- * Source: pad nets of neuaufbau_h95_v2_route7.kicad_pcb, sha256 d6f4dd33f551.
+ * Generated 2026-12-23 by Firmware/tools/pins_export.py of the hardware repo (code_pst-ECU), do not edit by hand.
+ * Source: pad nets of neuaufbau_h95_v2_route8.kicad_pcb, sha256 df0dc7a3e62b.
  */
 
 #pragma once
@@ -40,7 +40,7 @@ constexpr Gpio PYST_PIN_HALL1 = Gpio::B13; // A13, crank
 constexpr Gpio PYST_PIN_HALL2 = Gpio::E15; // B14, cam
 constexpr Gpio PYST_PIN_HALL3 = Gpio::E14; // B10, wheel speed 1
 constexpr Gpio PYST_PIN_WHEEL2 = Gpio::A0; // B9, wheel speed 2, shares EXTI0 with VR1
-constexpr Gpio PYST_PIN_VR1 = Gpio::E0; // test point, discrete VR input, shares EXTI0 with WHEEL2
+constexpr Gpio PYST_PIN_VR1 = Gpio::E0; // test point, discrete VR input, only in variant Voll, shares EXTI0 with WHEEL2
 constexpr Gpio PYST_PIN_VR2 = Gpio::E1; // B12/B16, MAX9924, inverted output, only in variant Voll
 constexpr Gpio PYST_PIN_BUTTON3 = Gpio::D8; // test point
 constexpr Gpio PYST_PIN_FLEX = Gpio::E11; // test point
@@ -64,8 +64,8 @@ constexpr Gpio PYST_PIN_EXT_CS = Gpio::A8; // J703 pin 6
 // buses
 constexpr Gpio PYST_PIN_CAN_TX = Gpio::D1; // A16/A20
 constexpr Gpio PYST_PIN_CAN_RX = Gpio::D0; // A16/A20
-constexpr Gpio PYST_PIN_I2C_SCL = Gpio::B10; // I2C2, LPS22HB baro
-constexpr Gpio PYST_PIN_I2C_SDA = Gpio::B11; // I2C2, LPS22HB baro
+constexpr Gpio PYST_PIN_I2C_SCL = Gpio::B10; // I2C2, baro LPS22HB or LPS22HH
+constexpr Gpio PYST_PIN_I2C_SDA = Gpio::B11; // I2C2, baro LPS22HB or LPS22HH
 constexpr Gpio PYST_PIN_UART2_TX = Gpio::D5; // to the ESP32-C3
 constexpr Gpio PYST_PIN_UART2_RX = Gpio::D6; // from the ESP32-C3
 
