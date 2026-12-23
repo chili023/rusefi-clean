@@ -14,6 +14,7 @@
 #include "tunerstudio.h"
 
 #include <algorithm>
+#include <array>
 #include <vector>
 
 namespace pyst_ecu {
@@ -144,9 +145,11 @@ TEST(PystEcu, DefaultIsVoll) {
 	// free analog inputs unless the variant is switched over
 	EXPECT_EQ(PYST_VOLL_ASSIGNS_TPS2_AND_PEDAL ? PYST_ADC_TPS2 : EFI_ADC_NONE, engineConfiguration->tps1_2AdcChannel);
 	EXPECT_EQ(PYST_VOLL_ASSIGNS_TPS2_AND_PEDAL ? PYST_ADC_PPS1 : EFI_ADC_NONE, engineConfiguration->throttlePedalPositionAdcChannel);
-	// VR2 can be selected, but is nobody's default
+	// VR1 can be selected, but is nobody's default. VR2 is not populated: no PWM for its threshold
 	auto pins = getUsedPins();
+	EXPECT_EQ(0, std::count(pins.begin(), pins.end(), PYST_PIN_VR1));
 	EXPECT_EQ(0, std::count(pins.begin(), pins.end(), PYST_PIN_VR2));
+	EXPECT_EQ(0, std::count(pins.begin(), pins.end(), PYST_PIN_VR2_THRESHOLD));
 
 	EXPECT_TRUE(pyst_ecu::validateBoardConfig());
 	expectNoDuplicatePins();
@@ -170,7 +173,7 @@ TEST(PystEcu, VariantEins) {
 	engineConfiguration->acRelayPin = PYST_PIN_LS3;
 	engineConfiguration->idle.solenoidPin = PYST_PIN_LS1;
 	engineConfiguration->auxLinear1.hwChannel = PYST_ADC_AUX1;
-	engineConfiguration->triggerInputPins[1] = PYST_PIN_VR2;
+	engineConfiguration->triggerInputPins[1] = PYST_PIN_VR1;
 
 	setPystVariantConfiguration(PystVariant::Eins);
 
@@ -238,16 +241,16 @@ TEST(PystEcu, ExtiLines) {
 	EXPECT_TRUE(pyst_ecu::validateBoardConfig());
 
 	// discrete VR input (PE0) and wheel speed sensor 2 (PA0) share EXTI0
-	engineConfiguration->triggerInputPins[0] = PYST_PIN_VR1;
+	engineConfiguration->triggerInputPins[0] = PYST_PIN_VR2;
 	try {
 		pyst_ecu::validateBoardConfig();
 		ADD_FAILURE() << "EXTI collision not detected";
 	} catch (const std::logic_error& error) {
-		EXPECT_STREQ("PyST: trigger 1 on PE0 (VR1) and aux speed 1 on PA0 (wheel 2) share EXTI line 0, use only one", error.what());
+		EXPECT_STREQ("PyST: trigger 1 on PE0 (VR2) and aux speed 1 on PA0 (wheel 2) share EXTI line 0, use only one", error.what());
 		EXPECT_LT(strlen(error.what()), CRITICAL_BUFFER_SIZE);
 	}
 
-	// VR1 alone is fine
+	// VR2 alone is fine
 	engineConfiguration->auxSpeedSensorInputPin[0] = Gpio::Unassigned;
 	EXPECT_TRUE(pyst_ecu::validateBoardConfig());
 
@@ -256,28 +259,56 @@ TEST(PystEcu, ExtiLines) {
 	EXPECT_FATAL_ERROR(pyst_ecu::validateBoardConfig());
 }
 
-// VR2 (MAX9924 on PE1) has EXTI1 for itself: it can replace any of the hall inputs while all others stay assigned
-TEST(PystEcu, Vr2AsEventInput) {
+// VR1 (MAX9924 on PE1) has EXTI1 for itself: it can replace any of the hall inputs while all others stay assigned
+TEST(PystEcu, Vr1AsEventInput) {
 	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
 
 	applyDefaults();
-	engineConfiguration->triggerInputPins[0] = PYST_PIN_VR2;
+	engineConfiguration->triggerInputPins[0] = PYST_PIN_VR1;
 	EXPECT_TRUE(pyst_ecu::validateBoardConfig());
 	expectNoDuplicatePins();
 
 	applyDefaults();
-	engineConfiguration->camInputs[0] = PYST_PIN_VR2;
+	engineConfiguration->camInputs[0] = PYST_PIN_VR1;
 	EXPECT_TRUE(pyst_ecu::validateBoardConfig());
 
 	applyDefaults();
-	engineConfiguration->vehicleSpeedSensorInputPin = PYST_PIN_VR2;
+	engineConfiguration->vehicleSpeedSensorInputPin = PYST_PIN_VR1;
 	EXPECT_TRUE(pyst_ecu::validateBoardConfig());
 
-	// two functions on VR2, or something else on EXTI1
-	engineConfiguration->camInputs[0] = PYST_PIN_VR2;
+	// two functions on VR1, or something else on EXTI1
+	engineConfiguration->camInputs[0] = PYST_PIN_VR1;
 	EXPECT_FATAL_ERROR(pyst_ecu::validateBoardConfig());
 	engineConfiguration->camInputs[0] = Gpio::B1;
 	EXPECT_FATAL_ERROR(pyst_ecu::validateBoardConfig());
+}
+
+// parts of the discrete VR input added by hand: threshold PWM only while the input is selected
+TEST(PystEcu, Vr2Threshold) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	applyDefaults();
+	EXPECT_EQ(Gpio::Unassigned, engineConfiguration->vrThreshold[0].pin);
+
+	for (brain_input_pin_e* input : { &engineConfiguration->triggerInputPins[0], &engineConfiguration->camInputs[0],
+			&engineConfiguration->vehicleSpeedSensorInputPin, &engineConfiguration->auxSpeedSensorInputPin[0] }) {
+		applyDefaults();
+		engineConfiguration->auxSpeedSensorInputPin[0] = Gpio::Unassigned;
+		*input = PYST_PIN_VR2;
+		pyst_boardConfigOverrides();
+		EXPECT_EQ(PYST_PIN_VR2_THRESHOLD, engineConfiguration->vrThreshold[0].pin);
+		EXPECT_TRUE(pyst_ecu::validateBoardConfig());
+		expectNoDuplicatePins();
+
+		// configuration of an older firmware or input not used any more
+		*input = Gpio::Unassigned;
+		pyst_boardConfigOverrides();
+		EXPECT_EQ(Gpio::Unassigned, engineConfiguration->vrThreshold[0].pin);
+	}
+
+	// MAX9924 does not need it
+	engineConfiguration->triggerInputPins[0] = PYST_PIN_VR1;
+	pyst_boardConfigOverrides();
+	EXPECT_EQ(Gpio::Unassigned, engineConfiguration->vrThreshold[0].pin);
 }
 
 TEST(PystEcu, VariantOnlyWhileStopped) {

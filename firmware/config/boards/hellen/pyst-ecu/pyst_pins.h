@@ -4,7 +4,7 @@
  * MCU pins of the PyST ECU, connector pins in the comments.
  *
  * Generated 2026-12-23 by Firmware/tools/pins_export.py of the hardware repo (code_pst-ECU), do not edit by hand.
- * Source: pad nets of neuaufbau_h95_v2_route8b.kicad_pcb, sha256 a85c1316e845.
+ * Source: pad nets of neuaufbau_h95_v2_route8c.kicad_pcb, sha256 4a05920bc6fd.
  */
 
 #pragma once
@@ -39,9 +39,9 @@ constexpr Gpio PYST_PIN_LS_HOT2 = Gpio::B14; // B28
 constexpr Gpio PYST_PIN_HALL1 = Gpio::B13; // A13, crank
 constexpr Gpio PYST_PIN_HALL2 = Gpio::E15; // B14, cam
 constexpr Gpio PYST_PIN_HALL3 = Gpio::E14; // B10, wheel speed 1
-constexpr Gpio PYST_PIN_WHEEL2 = Gpio::A0; // B9, wheel speed 2, shares EXTI0 with VR1
-constexpr Gpio PYST_PIN_VR1 = Gpio::E0; // test point, discrete VR input, only in variant Voll, shares EXTI0 with WHEEL2
-constexpr Gpio PYST_PIN_VR2 = Gpio::E1; // B12/B16, MAX9924, inverted output, only in variant Voll
+constexpr Gpio PYST_PIN_WHEEL2 = Gpio::A0; // B9, wheel speed 2, shares EXTI0 with VR2
+constexpr Gpio PYST_PIN_VR2 = Gpio::E0; // test point, discrete VR input, not populated, no connector pin, shares EXTI0 with WHEEL2
+constexpr Gpio PYST_PIN_VR1 = Gpio::E1; // B12/B16, MAX9924, inverted output, only in variant Voll
 constexpr Gpio PYST_PIN_BUTTON3 = Gpio::D8; // test point
 constexpr Gpio PYST_PIN_FLEX = Gpio::E11; // test point
 
@@ -73,7 +73,7 @@ constexpr Gpio PYST_PIN_UART2_RX = Gpio::D6; // from the ESP32-C3
 constexpr Gpio PYST_PIN_PWR_EN = Gpio::E7; // high = 5 V sensor supply, +5VA, 3.3 V switched and ESP32 on
 constexpr Gpio PYST_PIN_PG_5VP = Gpio::B12; // 5 V sensor supply power good, only with TLS115D0: the TLS115B0 has no such output, see board.mk
 constexpr Gpio PYST_PIN_ESP_RESET = Gpio::B2; // high = ESP32-C3 held in reset
-constexpr Gpio PYST_PIN_VR1_THRESHOLD = Gpio::D14; // PWM
+constexpr Gpio PYST_PIN_VR2_THRESHOLD = Gpio::D14; // PWM
 constexpr Gpio PYST_PIN_KNOCK = Gpio::A2; // B21, analog, sampled by ADC3
 constexpr Gpio PYST_PIN_LED1 = Gpio::D7; // red, active low, keep LED_CRITICAL_ERROR_BRAIN_PIN in board.mk in sync
 constexpr Gpio PYST_PIN_LED2 = Gpio::B7; // green, active low
@@ -123,8 +123,8 @@ constexpr Gpio PYST_ALL_PINS[] = {
 	PYST_PIN_HALL2,
 	PYST_PIN_HALL3,
 	PYST_PIN_WHEEL2,
-	PYST_PIN_VR1,
 	PYST_PIN_VR2,
+	PYST_PIN_VR1,
 	PYST_PIN_BUTTON3,
 	PYST_PIN_FLEX,
 	PYST_PIN_SPI3_SCK,
@@ -148,7 +148,7 @@ constexpr Gpio PYST_ALL_PINS[] = {
 	PYST_PIN_PWR_EN,
 	PYST_PIN_PG_5VP,
 	PYST_PIN_ESP_RESET,
-	PYST_PIN_VR1_THRESHOLD,
+	PYST_PIN_VR2_THRESHOLD,
 	PYST_PIN_KNOCK,
 	PYST_PIN_LED1,
 	PYST_PIN_LED2,

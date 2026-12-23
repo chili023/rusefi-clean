@@ -16,15 +16,16 @@ a wrong one there fails the build. Duplicate pins fail the build as well.
 
 * two Molex CMC 32 headers: A (black) = base harness, B (brown) = extension
 * 6 injectors (INJ6 on a test point), 6 logic level coil outputs (IGN5/6 on test points), 4 low side with flyback, 2 weak low side
-* crank hall 1, cam hall 2, wheel speed hall 3 and wheel 2, VR2 (MAX9924) on B12/B16; discrete VR1 on test points
+* crank hall 1, cam hall 2, wheel speed hall 3 and wheel 2, VR1 (MAX9924) on B12/B16
 * TPS 2 (B15) and pedal (B11) are free analog inputs, see `PYST_VOLL_ASSIGNS_TPS2_AND_PEDAL` in `pyst_variants.h`
 * wheel 2 (PA0) and the discrete VR input (PE0) share EXTI line 0, `validateBoardConfig()` refuses to use both;
-  VR2 (PE1) has line 1 for itself
+  VR1 (PE1) has line 1 for itself
 * battery voltage goes through two dividers (33k/6.8k and 4.7k/4.7k = 11.7), the ignition key only through the first one (5.85)
 * no monitoring of the 5 V sensor supply: the TLS115B0 has no power good output, see `board.mk`. A short
   circuit pulls TPS and MAP to 0 V; rusEFI reports that as TPS fault if the closed throttle voltage is above a tenth of the open one
 * outputs are driven low as early as possible, already in the bootloader; unused outputs stay low, unused SPI chip selects high
-* the pin of the discrete VR input (VR1, PE0) gets an internal pull-down while it is not used and turns out to be open ('Eins')
+* the discrete VR input (VR2: test points TP9/TP10, PE0, threshold PWM PD14) is not populated in any variant and TunerStudio does not
+  offer it. PE0 gets an internal pull-down while it is not used and turns out to be open, there is no PWM on PD14
 
 ## Population variants
 
@@ -38,7 +39,7 @@ only while the engine is stopped. Channels without parts are `NONE`.
 | fuel pump / fan / main relay | LS1 / LS2 / none | LS4 / LS_HOT2 / LS_HOT1 |
 | GPPWM | none | LS1-LS3 |
 | hall / wheel | hall 1 | hall 1-3, wheel 2 |
-| VR2 | not on the board | selectable, not assigned |
+| VR1 | not on the board | selectable, not assigned |
 | TPS 2, pedal | none | not assigned, free analog inputs |
 | knock | off | on |
 | lambda | 1 | 1/2 |
@@ -48,9 +49,9 @@ only while the engine is stopped. Channels without parts are `NONE`.
 EGT3/4 and the accelerometer are not populated in any variant. Firing order is set together with the cylinder count because rusEFI
 needs both to match, nothing else about the engine is touched.
 
-## VR2 (B12 = VR+, B16 = VR-)
+## VR1 (B12 = VR+, B16 = VR-)
 
-TunerStudio shows it as `B12/B16 VR2 (MAX9924)` for crank, cam and speed inputs. The output of the MAX9924 is inverted: it goes low when
+TunerStudio shows it as `B12/B16 VR1 (MAX9924)` for crank, cam and speed inputs. The output of the MAX9924 is inverted: it goes low when
 the sensor voltage (B12 against B16) rises above the adaptive threshold, a third of the last peak, and goes high when the voltage falls
 through zero. Only the zero crossing does not move with the amplitude, so use
 
@@ -60,6 +61,15 @@ through zero. Only the zero crossing does not move with the amplitude, so use
 * trigger types which look at one edge only; the low phase has no fixed length
 
 Speed inputs always count the falling edge of the pin, that is the threshold. This is fine for a frequency.
+
+## Adding VR2 (TP9 = VR+, TP10 = VR-)
+
+Populate the parts of the discrete circuit, then select PE0. It shares EXTI line 0 with wheel 2, so this one has to be `NONE`.
+
+* crank: console command `set_trigger_input_pin 0 PE0`, then `writeconfig` and a power cycle. TunerStudio shows `INVALID` for it
+* to get it into all lists of TunerStudio, add PE0 as `event_inputs` to `connectors/B.yaml` (`pins_export.py`) and build
+* the threshold PWM starts by itself as soon as PE0 is selected as an input. For the curve set `ts_show_vr_threshold_all` in
+  `prepend.txt` to true and build, TunerStudio calls it `VR 1 Threshold`
 
 ## Switching off
 

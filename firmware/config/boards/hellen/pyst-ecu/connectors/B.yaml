@@ -1,6 +1,6 @@
 # PyST ECU Rev 1 - connector B.
 # Generated 2026-12-23 by Firmware/tools/pins_export.py of the hardware repo (code_pst-ECU), do not edit by hand.
-# Source: pad nets of neuaufbau_h95_v2_route8b.kicad_pcb, sha256 a85c1316e845.
+# Source: pad nets of neuaufbau_h95_v2_route8c.kicad_pcb, sha256 4a05920bc6fd.
 # Pins 1-8 are 1.5 mm contacts, 9-32 are 0.64 mm contacts. MCU pins are not the Hellen MM100 pins.
 
 pins:
@@ -76,8 +76,8 @@ pins:
     id: E1
     class: event_inputs
     type: vr
-    function: "VR2 + Induktivgeber (MAX9924, nur in Voll)"
-    ts_name: "B12/B16 VR2 (MAX9924)"
+    function: "VR1 + Induktivgeber (MAX9924, nur in Voll)"
+    ts_name: "B12/B16 VR1 (MAX9924)"
 
   - pin: B13
     id: D13
@@ -102,7 +102,7 @@ pins:
 
   - pin: B16
     type: vr
-    function: "VR2 - Induktivgeber (MAX9924, nur in Voll)"
+    function: "VR1 - Induktivgeber (MAX9924, nur in Voll)"
 
   - pin: B17
     type: wbo

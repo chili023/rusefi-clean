@@ -1,6 +1,6 @@
 # PyST ECU Rev 1 - connector A.
 # Generated 2026-12-23 by Firmware/tools/pins_export.py of the hardware repo (code_pst-ECU), do not edit by hand.
-# Source: pad nets of neuaufbau_h95_v2_route8b.kicad_pcb, sha256 a85c1316e845.
+# Source: pad nets of neuaufbau_h95_v2_route8c.kicad_pcb, sha256 4a05920bc6fd.
 # Pins 1-8 are 1.5 mm contacts, 9-32 are 0.64 mm contacts. MCU pins are not the Hellen MM100 pins.
 
 pins:

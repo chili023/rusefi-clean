@@ -10,6 +10,10 @@
  */
 
 #include "pch.h"
+
+#include <algorithm>
+#include <array>
+
 #include "defaults.h"
 #include "hellen_meta.h"
 #include "board_overrides.h"
@@ -143,14 +147,13 @@ static bool isPadFloating(Gpio pin) {
 }
 
 /**
- * 'Eins': the discrete VR input is not populated and nothing else is connected to its pin, a pull-down keeps it from floating.
- * 'Voll': push-pull output of a 74AHC1G02 at 5 V. It would not care about the ~40k, but the STM32 data sheet wants the internal pull
- * resistors to be disabled on every pin which gets more than VDD + 0.3 V.
- * Look at the pin instead of the configuration, because a new board starts with the configuration for 'Voll'.
+ * The discrete VR input (VR2) is not populated in any variant and nothing else is connected to its pin, a pull-down keeps it from floating.
+ * With the parts added it is the push-pull output of a 74AHC1G02 at 5 V. It would not care about the ~40k, but the STM32 data sheet wants
+ * the internal pull resistors to be disabled on every pin which gets more than VDD + 0.3 V. So look at the pin before the pull-down is set.
  */
 static void parkUnusedVrInput() {
-	if (isPadFree(PYST_PIN_VR1)) {
-		setInputPad(PYST_PIN_VR1, isPadFloating(PYST_PIN_VR1) ? PAL_MODE_INPUT_PULLDOWN : PAL_MODE_INPUT);
+	if (isPadFree(PYST_PIN_VR2)) {
+		setInputPad(PYST_PIN_VR2, isPadFloating(PYST_PIN_VR2) ? PAL_MODE_INPUT_PULLDOWN : PAL_MODE_INPUT);
 	}
 }
 
@@ -277,6 +280,33 @@ static void setSdAndAccelerometer() {
 	engineConfiguration->accelerometerCsPin = PYST_PIN_ACC_CS;
 }
 
+struct PystEventInput {
+	const char* name;
+	Gpio pin;
+};
+
+static auto getEventInputs() {
+	return std::to_array<PystEventInput>({
+		{ "trigger 1", engineConfiguration->triggerInputPins[0] },
+		{ "trigger 2", engineConfiguration->triggerInputPins[1] },
+		{ "cam 1", engineConfiguration->camInputs[0] },
+		{ "cam 2", engineConfiguration->camInputs[1] },
+		{ "cam 3", engineConfiguration->camInputs[2] },
+		{ "cam 4", engineConfiguration->camInputs[3] },
+		{ "vehicle speed", engineConfiguration->vehicleSpeedSensorInputPin },
+		{ "aux speed 1", engineConfiguration->auxSpeedSensorInputPin[0] },
+		{ "aux speed 2", engineConfiguration->auxSpeedSensorInputPin[1] },
+		{ "flex", engineConfiguration->flexSensorPin },
+		{ "turbo speed", engineConfiguration->turboSpeedSensorInputPin },
+		{ "gearbox speed", engineConfiguration->tcuInputSpeedSensorPin },
+	});
+}
+
+static bool isEventInput(Gpio pin) {
+	const auto inputs = getEventInputs();
+	return std::any_of(inputs.begin(), inputs.end(), [pin](const PystEventInput& input) { return input.pin == pin; });
+}
+
 static void pyst_boardConfigOverrides() {
 	// switches the 5 V sensor supply, +5VA, 3.3 V for SD card and thermocouples and the ESP32 regulator
 	setHellenEnPin(PYST_PIN_PWR_EN);
@@ -300,7 +330,12 @@ static void pyst_boardConfigOverrides() {
 
 	setSdAndAccelerometer();
 
-	engineConfiguration->vrThreshold[0].pin = PYST_PIN_VR1_THRESHOLD; // discrete VR input threshold PWM
+	// Threshold PWM of the discrete VR input: the parts are not populated, so there is nothing to drive unless somebody has added them and
+	// selected the input. The PWM starts with the next power up
+	engineConfiguration->vrThreshold[0].pin = Gpio::Unassigned;
+	if (isEventInput(PYST_PIN_VR2)) {
+		engineConfiguration->vrThreshold[0].pin = PYST_PIN_VR2_THRESHOLD;
+	}
 
 	engineConfiguration->canTxPin = PYST_PIN_CAN_TX;
 	engineConfiguration->canRxPin = PYST_PIN_CAN_RX;
@@ -312,20 +347,15 @@ static void pyst_boardConfigOverrides() {
 	setDefaultHellenAtPullUps();
 }
 
-struct PystEventInput {
-	const char* name;
-	Gpio pin;
-};
-
 static const char* getEventPinNote(Gpio pin) {
 	if (pin == PYST_PIN_WHEEL2) {
 		return " (wheel 2)";
 	}
-	if (pin == PYST_PIN_VR1) {
-		return " (VR1)";
-	}
 	if (pin == PYST_PIN_VR2) {
 		return " (VR2)";
+	}
+	if (pin == PYST_PIN_VR1) {
+		return " (VR1)";
 	}
 	return "";
 }
@@ -335,27 +365,14 @@ static const char* getEventPinNote(Gpio pin) {
  * 'exti index already used' - the check here runs before any input is started and names both functions.
  */
 static bool validateEventInputs() {
-	const PystEventInput inputs[] = {
-		{ "trigger 1", engineConfiguration->triggerInputPins[0] },
-		{ "trigger 2", engineConfiguration->triggerInputPins[1] },
-		{ "cam 1", engineConfiguration->camInputs[0] },
-		{ "cam 2", engineConfiguration->camInputs[1] },
-		{ "cam 3", engineConfiguration->camInputs[2] },
-		{ "cam 4", engineConfiguration->camInputs[3] },
-		{ "vehicle speed", engineConfiguration->vehicleSpeedSensorInputPin },
-		{ "aux speed 1", engineConfiguration->auxSpeedSensorInputPin[0] },
-		{ "aux speed 2", engineConfiguration->auxSpeedSensorInputPin[1] },
-		{ "flex", engineConfiguration->flexSensorPin },
-		{ "turbo speed", engineConfiguration->turboSpeedSensorInputPin },
-		{ "gearbox speed", engineConfiguration->tcuInputSpeedSensorPin },
-	};
+	const auto inputs = getEventInputs();
 
-	for (size_t i = 0; i < efi::size(inputs); i++) {
+	for (size_t i = 0; i < inputs.size(); i++) {
 		int first = brainPin_to_index(inputs[i].pin);
 		if (first < 0) {
 			continue;
 		}
-		for (size_t j = i + 1; j < efi::size(inputs); j++) {
+		for (size_t j = i + 1; j < inputs.size(); j++) {
 			int second = brainPin_to_index(inputs[j].pin);
 			if (second < 0 || first % 16 != second % 16) {
 				continue;

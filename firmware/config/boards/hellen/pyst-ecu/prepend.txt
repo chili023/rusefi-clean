@@ -11,7 +11,9 @@
 #define ts_show_can2 false
 #define ts_show_software_knock true
 
-#define ts_show_vr_threshold_all true
+! Belongs to the discrete VR input (VR2), which is not populated: see 'Adding VR2' in readme.md. TunerStudio calls it 'VR 1 Threshold',
+! but VR1 of this board is a MAX9924 which adapts its threshold by itself
+#define ts_show_vr_threshold_all false
 #define ts_show_vr_threshold_pins false
 #define ts_show_vr_threshold_2 false
 #define ts_show_tps_sent true
