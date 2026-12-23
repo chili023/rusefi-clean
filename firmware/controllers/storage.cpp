@@ -16,6 +16,9 @@
 
 // after the ignition was switched on
 #define NO_FLASH_WRITE_AFTER_IGNITION_ON_S 10
+// After the ignition was switched off: somebody might switch it on again, or the main relay drops in the middle of the write.
+// Has to be longer than any delayed shutoff
+#define NO_FLASH_WRITE_AFTER_IGNITION_OFF_S 10
 // after the last trigger event: a stalled engine is started again right away
 #define NO_FLASH_WRITE_AFTER_ENGINE_MOVED_S 5
 
@@ -25,17 +28,22 @@
 #if EFI_SHAFT_POSITION_INPUT
 /**
  * Saving the settings freezes the MCU for about two seconds: no spark and no fuel if somebody starts the engine meanwhile.
- * @return true if a start is likely, the write has to wait then
+ * @return true if a start is likely or the supply might go away, the write has to wait then
  */
-static bool isEngineStartLikely() {
-	if (engine->module<IgnitionController>()->secondsSinceIgnitionOn() < NO_FLASH_WRITE_AFTER_IGNITION_ON_S) {
+static bool isBadTimeForFreeze() {
+	auto& ignition = engine->module<IgnitionController>();
+
+	if (ignition->secondsSinceIgnitionOn() < NO_FLASH_WRITE_AFTER_IGNITION_ON_S) {
 		return true;
 	}
 
-	// nobody can start without ignition, for example while the main relay is still on or with USB power only
-	return isIgnVoltage()
-		&& (engine->triggerCentral.getSecondsSinceTriggerEvent(getTimeNowNt()) < NO_FLASH_WRITE_AFTER_ENGINE_MOVED_S
-			|| enginePins.starterControl.getLogicValue());
+	if (!isIgnVoltage()) {
+		// USB power only: nobody can start the engine
+		return ignition->secondsSinceIgnVoltage() < NO_FLASH_WRITE_AFTER_IGNITION_OFF_S;
+	}
+
+	return engine->triggerCentral.getSecondsSinceTriggerEvent(getTimeNowNt()) < NO_FLASH_WRITE_AFTER_ENGINE_MOVED_S
+		|| enginePins.starterControl.getLogicValue();
 }
 #endif // EFI_SHAFT_POSITION_INPUT
 
@@ -54,7 +62,7 @@ bool storageAllowWriteID(StorageItemId id)
 
 #if EFI_SHAFT_POSITION_INPUT
 		// MCU does not support write while executing, check if engine is stopped
-		if (engine->triggerCentral.directSelfStimulation || (engine->rpmCalculator.isStopped() && !isEngineStartLikely())) {
+		if (engine->triggerCentral.directSelfStimulation || (engine->rpmCalculator.isStopped() && !isBadTimeForFreeze())) {
 			return true;
 		} else {
 			// rusEfi usually runs on hardware which halts execution while writing to internal flash, so we

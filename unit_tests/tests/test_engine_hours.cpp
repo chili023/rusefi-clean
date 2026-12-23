@@ -2,8 +2,12 @@
 
 #include "engine_hours.h"
 #include "engine_hours_log.h"
+#include "storage.h"
 
 #include <vector>
+
+// see test_flash.cpp
+extern bool canFlashWhileRunning;
 
 static void runFor(EngineHours* dut, int seconds) {
 	// slow callback is approx 20Hz, 0.5s steps are enough here
@@ -17,6 +21,7 @@ static EngineHours* setupEngineHours() {
 	engineHoursLoseBackupForTest();
 	engineHoursEraseFlashForTest();
 	engineHoursSetLogSizeForTest(100);
+	engineHoursSetPowerLossForTest(SIZE_MAX);
 
 	auto& dut = engine->module<EngineHours>().unmock();
 	dut.resetForTest();
@@ -117,21 +122,19 @@ TEST(EngineHours, FlashCopyWithoutMainRelay) {
 	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
 	auto dut = setupEngineHours();
 	powerCycle(dut);
+	EXPECT_EQ(0u, dut->flashSaveCounter);
 
-	for (int ride = 1; ride <= 3; ride++) {
+	for (unsigned ride = 1; ride <= 3; ride++) {
 		engine->rpmCalculator.setRpmValue(3000);
 		runFor(dut, 500);
+		// nothing saved during the ride
+		EXPECT_EQ(ride - 1, dut->flashSaveCounter);
+
+		// first callback after ignition on, the rider might start right away
 		powerCycle(dut);
 		EXPECT_NEAR(500 * ride, dut->getSeconds(4), ride);
-
-		// not during the first seconds after ignition on, and starting right away means no record at all
-		runFor(dut, 4);
-		EXPECT_EQ(0u, dut->flashSaveCounter);
+		EXPECT_EQ(ride, dut->flashSaveCounter);
 	}
-
-	// ignition on for some seconds without a start: brings everything up to date
-	runFor(dut, 2);
-	EXPECT_EQ(1u, dut->flashSaveCounter);
 
 	// battery empty after another ride: only this one is missing
 	engine->rpmCalculator.setRpmValue(3000);
@@ -141,6 +144,86 @@ TEST(EngineHours, FlashCopyWithoutMainRelay) {
 	EXPECT_NEAR(1500, dut->getSeconds(4), 3);
 
 	EXPECT_EQ(0u, dut->settingsWriteCounter);
+}
+
+// the starter motor pulls the supply down while the record after ignition on is written
+TEST(EngineHours, PowerLossDuringFlashCopy) {
+	for (size_t bytes : { 0u, 1u, 4u, 10u, 20u, 23u }) {
+		EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+		auto dut = setupEngineHours();
+
+		engine->rpmCalculator.setRpmValue(3000);
+		runFor(dut, 300);
+		powerCycle(dut);
+
+		engine->rpmCalculator.setRpmValue(3000);
+		runFor(dut, 200);
+		engineHoursSetPowerLossForTest(bytes);
+		powerCycle(dut);
+		engineHoursSetPowerLossForTest(SIZE_MAX);
+		// whatever was requested after the power loss never happened
+		dut->settingsWriteCounter = 0;
+
+		// battery empty as well: the record before is still good
+		auto backup = engineHoursFlashCopy();
+		engineHoursLoseBackupForTest();
+		powerCycle(dut);
+		EXPECT_NEAR(300, dut->getSeconds(4), 1) << bytes;
+		EXPECT_NEAR(500, backup.seconds[4], 2);
+
+		// and the log still accepts the next one
+		engine->rpmCalculator.setRpmValue(3000);
+		runFor(dut, 100);
+		powerCycle(dut);
+		engineHoursLoseBackupForTest();
+		powerCycle(dut);
+		EXPECT_NEAR(400, dut->getSeconds(4), 2) << bytes;
+		EXPECT_EQ(0u, dut->settingsWriteCounter);
+	}
+}
+
+// Making room in a full log means writing all settings. This must not get in the way of a start
+TEST(EngineHours, FullLogDoesNotFreezeTheStart) {
+	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
+	canFlashWhileRunning = false;
+	auto dut = setupEngineHours();
+	engineHoursSetLogSizeForTest(0);
+	auto isFreezePossible = [dut]() {
+		engine->module<IgnitionController>()->onSlowCallback();
+		dut->onSlowCallback();
+		return storageAllowWriteID(EFI_SETTINGS_RECORD_ID);
+	};
+	auto isFreezePossibleWithin = [&](int seconds) {
+		bool result = false;
+		for (int i = 0; i < seconds * 2; i++) {
+			advanceTimeUs(500'000);
+			result |= isFreezePossible();
+		}
+		return result;
+	};
+
+	for (unsigned ride = 1; ride <= 3; ride++) {
+		// ignition on, a few seconds, start, ride, ignition off
+		powerCycle(dut);
+		EXPECT_EQ(ride - 1, dut->settingsWriteCounter);
+		EXPECT_FALSE(isFreezePossibleWithin(5));
+		eth.fireRise(0);
+		engine->rpmCalculator.setRpmValue(0);
+		EXPECT_FALSE(isFreezePossible());
+		engine->rpmCalculator.setRpmValue(3000);
+		EXPECT_FALSE(isFreezePossibleWithin(60));
+	}
+
+	// Main relay keeps the supply. Not now: the relay will drop soon, or somebody switches the ignition on again
+	setIgnition(false);
+	engine->rpmCalculator.setRpmValue(0);
+	EXPECT_FALSE(isFreezePossibleWithin(7));
+	setIgnition(true);
+	EXPECT_FALSE(isFreezePossibleWithin(9));
+
+	// ignition is on for a while and nobody wants to start
+	EXPECT_TRUE(isFreezePossibleWithin(2));
+	canFlashWhileRunning = true;
 }
 
 TEST(EngineHours, MainRelayWaitsForFlashCopy) {
@@ -202,20 +285,21 @@ TEST(EngineHours, NoFlashAccessWhileCranking) {
 }
 
 // also counts for the commands
-TEST(EngineHours, NoResetInFlashAfterIgnitionOn) {
+TEST(EngineHours, NoResetInFlashWhileCranking) {
 	EngineTestHelper eth(engine_type_e::TEST_ENGINE);
 	auto dut = setupEngineHours();
 
 	engine->rpmCalculator.setRpmValue(3000);
 	runFor(dut, 100);
-	powerCycle(dut);
+	engine->rpmCalculator.setRpmValue(0);
+	eth.fireRise(0);
 
 	handleEngineHoursCommand(1);
 	EXPECT_EQ(0u, dut->getSeconds(1));
 	EXPECT_EQ(0u, dut->flashSaveCounter);
 
 	// not forgotten
-	runFor(dut, 6);
+	runFor(dut, 3);
 	EXPECT_EQ(1u, dut->flashSaveCounter);
 }
 
@@ -274,8 +358,8 @@ namespace {
 // flash: programming clears bits, only erasing sets them
 struct TestLogMemory : public EngineHoursLogMemory {
 	std::vector<uint8_t> flash = std::vector<uint8_t>(4 * sizeof(engine_hours_s), 0xFF);
-	// supply is gone after this number of bytes
-	size_t budget = 1000;
+	// supply is gone after this number of bits
+	size_t budget = SIZE_MAX;
 
 	size_t getSize() const override {
 		return flash.size();
@@ -288,8 +372,10 @@ struct TestLogMemory : public EngineHoursLogMemory {
 
 	bool write(size_t offset, const engine_hours_s& record) override {
 		EXPECT_LE(offset + sizeof(record), flash.size());
-		for (size_t i = 0; i < sizeof(record) && budget > 0; i++, budget--) {
-			flash[offset + i] &= reinterpret_cast<const uint8_t*>(&record)[i];
+		for (size_t i = 0; i < 8 * sizeof(record) && budget > 0; i++, budget--) {
+			if ((reinterpret_cast<const uint8_t*>(&record)[i / 8] & (1 << (i % 8))) == 0) {
+				flash[offset + i / 8] &= ~(1 << (i % 8));
+			}
 		}
 		return true;
 	}
@@ -322,14 +408,14 @@ TEST(EngineHours, FlashLog) {
 	EXPECT_EQ(0u, result.seconds[0]);
 
 	// power loss in the middle of a record: previous one is still there
-	memory.budget = 10;
+	memory.budget = 80;
 	dut.append(makeRecord(200));
 	EngineHoursLog afterPowerUp(memory);
 	ASSERT_TRUE(afterPowerUp.findLast(result));
 	EXPECT_EQ(0u, result.seconds[0]);
 
 	// the damaged slot is not used again
-	memory.budget = 1000;
+	memory.budget = SIZE_MAX;
 	ASSERT_TRUE(afterPowerUp.append(makeRecord(300)));
 	ASSERT_TRUE(afterPowerUp.findLast(result));
 	EXPECT_EQ(300u, result.seconds[0]);
@@ -338,6 +424,33 @@ TEST(EngineHours, FlashLog) {
 	EXPECT_FALSE(afterPowerUp.append(makeRecord(400)));
 	ASSERT_TRUE(afterPowerUp.findLast(result));
 	EXPECT_EQ(300u, result.seconds[0]);
+}
+
+// power loss after every single bit of a record
+TEST(EngineHours, FlashLogPowerLoss) {
+	auto interrupted = makeRecord(200);
+
+	for (size_t bits = 0; bits < 8 * sizeof(engine_hours_s); bits++) {
+		TestLogMemory memory;
+		engine_hours_s result;
+		ASSERT_TRUE(EngineHoursLog(memory).append(makeRecord(100)));
+
+		memory.budget = bits;
+		EngineHoursLog(memory).append(interrupted);
+		memory.budget = SIZE_MAX;
+
+		// after power up: either the previous record or, if only ones were missing, a complete new one
+		bool isComplete = memcmp(&memory.flash[sizeof(engine_hours_s)], &interrupted, sizeof(interrupted)) == 0;
+		EngineHoursLog dut(memory);
+		ASSERT_TRUE(dut.findLast(result));
+		EXPECT_EQ(isComplete ? 200u : 100u, result.seconds[0]) << bits;
+		// nothing but the last byte of the CRC can be complete too early
+		EXPECT_TRUE(!isComplete || bits > 8 * (sizeof(engine_hours_s) - 1)) << bits;
+
+		ASSERT_TRUE(dut.append(makeRecord(300)));
+		ASSERT_TRUE(dut.findLast(result));
+		EXPECT_EQ(300u, result.seconds[0]) << bits;
+	}
 }
 
 TEST(EngineHours, ResetSingleCounter) {

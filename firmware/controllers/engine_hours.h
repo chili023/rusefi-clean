@@ -5,10 +5,9 @@
  * Counters run while the engine is turning. Primary storage are the battery backed
  * RTC backup registers (written every second, no flash wear, no CPU freeze). The flash copy
  * is only used if the backup registers are lost (for example backup battery empty or replaced):
- * a small record is appended to flash whenever the engine has stopped, see engine_hours_log.h.
- * Never during the first seconds after ignition on and never while the engine is started or runs. The main
- * relay stays on until the record is written. Without main relay a record needs a few seconds of
- * ignition on with the engine stopped, before or after a ride.
+ * a small record is appended to flash after power up and whenever the engine has stopped, see
+ * engine_hours_log.h. Never while the engine is started or runs. The main relay stays on until the record
+ * is written; without main relay the next power up writes it. So the copy misses the last ride at most.
  * Every burn of the settings contains the counters as well.
  */
 
@@ -91,4 +90,6 @@ void engineHoursEraseFlashForTest();
 // a burn stores the counters together with the settings and erases the log
 void engineHoursBurnForTest();
 void engineHoursSetLogSizeForTest(size_t records);
+// supply is gone after this number of bytes was written to the log, SIZE_MAX: never
+void engineHoursSetPowerLossForTest(size_t bytes);
 #endif

@@ -94,5 +94,17 @@ TEST(Storage, NoWriteAroundEngineStart) {
     enginePins.starterControl.setValue(true);
     EXPECT_FALSE(storageAllowWriteID(EFI_SETTINGS_RECORD_ID));
     enginePins.starterControl.setValue(false);
+    ignition.onSlowCallback();
+    EXPECT_TRUE(storageAllowWriteID(EFI_SETTINGS_RECORD_ID));
+
+    // ignition off: main relay drops soon, or the ignition is switched on again
+    Sensor::setMockValue(SensorType::BatteryVoltage, 0);
+    EXPECT_FALSE(storageAllowWriteID(EFI_SETTINGS_RECORD_ID));
+    advanceTimeUs(9'000'000);
+    ignition.onSlowCallback();
+    EXPECT_FALSE(storageAllowWriteID(EFI_SETTINGS_RECORD_ID));
+    // still alive: USB power
+    advanceTimeUs(2'000'000);
+    ignition.onSlowCallback();
     EXPECT_TRUE(storageAllowWriteID(EFI_SETTINGS_RECORD_ID));
 }

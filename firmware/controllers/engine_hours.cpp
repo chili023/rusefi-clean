@@ -38,8 +38,7 @@
 #define FLASH_SAVE_THRESHOLD_S (30 * 60)
 #endif
 
-// do not touch the flash right after the ignition was switched on or while somebody is cranking
-#define NO_FLASH_COPY_AFTER_IGNITION_ON_S 5
+// do not touch the flash while somebody is cranking
 #define NO_FLASH_COPY_AFTER_ENGINE_MOVED_S 2
 
 // Main relay: spinning down, two seconds until the engine counts as stopped, some margin
@@ -127,7 +126,7 @@ public:
 	}
 
 	bool write(size_t offset, const engine_hours_s& record) override {
-		for (size_t i = 0; i < sizeof(record); i++) {
+		for (size_t i = 0; i < sizeof(record) && m_bytesUntilPowerLoss > 0; i++, m_bytesUntilPowerLoss--) {
 			m_flash[offset + i] &= reinterpret_cast<const uint8_t*>(&record)[i];
 		}
 		return true;
@@ -138,6 +137,7 @@ public:
 	}
 
 	size_t m_records = 100;
+	size_t m_bytesUntilPowerLoss = SIZE_MAX;
 
 private:
 	uint8_t m_flash[100 * sizeof(engine_hours_s)];
@@ -159,6 +159,10 @@ void engineHoursBurnForTest() {
 
 void engineHoursSetLogSizeForTest(size_t records) {
 	flashLogMemory.m_records = records;
+}
+
+void engineHoursSetPowerLossForTest(size_t bytes) {
+	flashLogMemory.m_bytesUntilPowerLoss = bytes;
 }
 #else // EFI_UNIT_TEST
 #include "flash_int.h"
@@ -210,11 +214,10 @@ static bool isFlashCopyAllowed() {
 		return false;
 	}
 #if EFI_SHAFT_POSITION_INPUT
-	if (engine->triggerCentral.getSecondsSinceTriggerEvent(getTimeNowNt()) < NO_FLASH_COPY_AFTER_ENGINE_MOVED_S) {
-		return false;
-	}
+	return engine->triggerCentral.getSecondsSinceTriggerEvent(getTimeNowNt()) >= NO_FLASH_COPY_AFTER_ENGINE_MOVED_S;
+#else
+	return true;
 #endif // EFI_SHAFT_POSITION_INPUT
-	return engine->module<IgnitionController>()->secondsSinceIgnitionOn() >= NO_FLASH_COPY_AFTER_IGNITION_ON_S;
 }
 
 void EngineHours::init() {
