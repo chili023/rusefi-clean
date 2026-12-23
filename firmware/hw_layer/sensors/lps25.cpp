@@ -14,6 +14,9 @@
 
 static constexpr uint8_t addr = 0x5C;
 static constexpr uint8_t expectedWhoAmILps22 = 0xB1;
+// LPS22HH (LCSC C2827824 LPS22HHTR): same register map as LPS22HB for everything this driver uses:
+// CTRL_REG1 at 0x10, STATUS at 0x27, PRESS_OUT at 0x28..0x2A, 4096 LSB/hPa
+static constexpr uint8_t expectedWhoAmILps22hh = 0xB3;
 static constexpr uint8_t expectedWhoAmILps25 = 0xBD;
 
 // Control register 1
@@ -45,6 +48,7 @@ bool Lps25::init(brain_pin_e scl, brain_pin_e sda) {
 	switch (whoAmI)
 	{
 	case expectedWhoAmILps22:
+	case expectedWhoAmILps22hh:
 		m_type = Type::Lps22;
 		break;
 	case expectedWhoAmILps25:

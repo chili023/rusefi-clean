@@ -1,6 +1,6 @@
 /**
  * @file        lps25.h
- * @brief       Driver for the ST LPS22HB and LPS25HB pressure sensor
+ * @brief       Driver for the ST LPS22HB, LPS22HH and LPS25HB pressure sensor
  *
  * @date February 6, 2020
  * @author Matthew Kennedy, (c) 2020
