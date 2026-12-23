@@ -4,7 +4,7 @@
  * MCU pins of the PyST ECU, connector pins in the comments.
  *
  * Generated 2026-12-23 by Firmware/tools/pins_export.py of the hardware repo (code_pst-ECU), do not edit by hand.
- * Source: pad nets of neuaufbau_h95_v2_route8.kicad_pcb, sha256 df0dc7a3e62b.
+ * Source: pad nets of neuaufbau_h95_v2_route8b.kicad_pcb, sha256 a85c1316e845.
  */
 
 #pragma once

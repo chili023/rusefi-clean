@@ -68,12 +68,13 @@ two seconds. 'Voll' keeps its relay on for a few seconds after the ignition is g
 variants:
 
 * Engine hours are safe: written to the battery backed registers every second. The copy for an empty battery is a small record which is
-  appended to flash without erasing anything (0.1 ms). It is written two seconds after the engine has stopped, but not within five
-  seconds after ignition on and never while the engine is started or runs. 'Voll' keeps its relay on until that is done (six seconds at
-  most). 'Eins' needs these seconds with the ignition on: wait five seconds before starting, or stop the engine while the ECU keeps its
-  supply. If nobody ever does that, then the copy is as old as the last burn
-* The settings are never written during the first 10 seconds after ignition on, within 5 seconds after the last trigger event or while
-  the starter relay is on: a write freezes the CPU for two to three seconds
+  appended to flash without erasing anything (0.1 ms). It is written two seconds after the engine has stopped and right after ignition
+  on, but never while the engine is started or runs. 'Voll' keeps its relay on until that is done (six seconds at most), 'Eins' writes
+  it at the next ignition on. So with an empty battery the last ride is missing at most. A record which was cut off by a voltage drop
+  is not valid, the one before is used then
+* There is room for about 2700 records, a burn makes room again. If it is full, then the settings are written once to make room
+* The settings are never written during the first 10 seconds after ignition on, within 5 seconds after the last trigger event, while
+  the starter relay is on or within 10 seconds after ignition off: a write freezes the CPU for two to three seconds
 * A burn while the engine is running is postponed until five seconds after it has stopped. Stop the engine with the ignition on and wait
   until TunerStudio shows `Settings saved` instead of `Unsaved changes`, otherwise the change is lost
 * Settings are stored twice in separate flash sectors, a power cut during a write leaves the other copy valid
