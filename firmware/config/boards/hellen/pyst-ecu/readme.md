@@ -24,6 +24,7 @@ a wrong one there fails the build. Duplicate pins fail the build as well.
 * no monitoring of the 5 V sensor supply: the TLS115B0 has no power good output, see `board.mk`. A short
   circuit pulls TPS and MAP to 0 V; rusEFI reports that as TPS fault if the closed throttle voltage is above a tenth of the open one
 * outputs are driven low as early as possible, already in the bootloader; unused outputs stay low, unused SPI chip selects high
+* the pin of the discrete VR input (VR1, PE0) gets an internal pull-down while it is not used and turns out to be open ('Eins')
 
 ## Population variants
 
@@ -62,22 +63,26 @@ Speed inputs always count the falling edge of the pin, that is the threshold. Th
 
 ## Switching off
 
-'Eins' has no main relay: the buffer capacitors last one to two milliseconds (calculated, not measured), a flash write needs about two
-seconds. 'Voll' keeps its relay on for one second after the ignition is gone, but an engine only counts as stopped two seconds after the
-last trigger event. So for both variants:
+'Eins' has no main relay: the buffer capacitors last one to two milliseconds (calculated, not measured), saving the settings needs about
+two seconds. 'Voll' keeps its relay on for a few seconds after the ignition is gone, but does not wait for a settings write. So for both
+variants:
 
-* Engine hours are safe: written to the battery backed registers every second. The copy in flash is refreshed while the engine is stopped
-  and the ignition is on; if that did not happen for 30 engine minutes, then right after the next ignition on. The CPU stands still
-  during that write, starting the engine is delayed by it
-* A burn while the engine is running is postponed until it stops. Stop the engine with the ignition on and wait until TunerStudio shows
-  `Settings saved` instead of `Unsaved changes`, otherwise the change is lost
+* Engine hours are safe: written to the battery backed registers every second. The copy for an empty battery is a small record which is
+  appended to flash without erasing anything (0.1 ms). It is written two seconds after the engine has stopped, but not within five
+  seconds after ignition on and never while the engine is started or runs. 'Voll' keeps its relay on until that is done (six seconds at
+  most). 'Eins' needs these seconds with the ignition on: wait five seconds before starting, or stop the engine while the ECU keeps its
+  supply. If nobody ever does that, then the copy is as old as the last burn
+* The settings are never written during the first 10 seconds after ignition on, within 5 seconds after the last trigger event or while
+  the starter relay is on: a write freezes the CPU for two to three seconds
+* A burn while the engine is running is postponed until five seconds after it has stopped. Stop the engine with the ignition on and wait
+  until TunerStudio shows `Settings saved` instead of `Unsaved changes`, otherwise the change is lost
 * Settings are stored twice in separate flash sectors, a power cut during a write leaves the other copy valid
 * The last lines of the SD log can be missing
 
 ## Other features
 
 * 2 on-board LSU 4.9 wideband controllers (rusEFI wideband, hardware index 1 and 5), MAX31855 for EGT1/2 on header A
-* LPS22HB baro on I2C2, SD card on SPI1, CR2032 on VBAT (engine hour counters in RTC backup registers)
+* LPS22HB or LPS22HH baro on I2C2, SD card on SPI1, CR2032 on VBAT (engine hour counters in RTC backup registers)
 * no electronic throttle on the ECU: a stacked CAN module drives the throttle (J1201)
 * ESP32-C3 "PyST-Dash-Bridge" on UART2 (460800 baud TunerStudio protocol), reset by a board command
 * from the `uaefi-moto` branch: five persistent engine hour counters, Alpha-N barometric compensation
